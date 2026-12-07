@@ -11,7 +11,7 @@ import json
 import re
 import socket
 from pathlib import Path
-from urllib.parse import urljoin, urlparse, urldefrag, urlunparse
+from urllib.parse import urljoin, urlparse, urldefrag
 
 import httpx
 from bs4 import BeautifulSoup
@@ -27,7 +27,6 @@ SKIP_PATH_PARTS = (
     "/wp-admin", "/wp-login", "/login", "/logout", "/account", "/checkout",
     "/cart", "/basket", "/booking", "/reserve", "/reserveren", "/wp-json",
 )
-ASSET_ATTRS = {"img": ("src", "srcset"), "script": ("src",), "link": ("href",), "source": ("src", "srcset")}
 
 class SnapshotError(ValueError):
     pass
@@ -175,6 +174,8 @@ async def build_static_snapshot(start_url: str, destination: str, *,
                 else:
                     a["rel"] = "nofollow noopener noreferrer"
             for tag in soup.find_all(True):
+                if tag.name == "a":
+                    continue
                 for attr in ("src", "href", "poster"):
                     raw = tag.get(attr)
                     if not raw:
