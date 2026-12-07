@@ -31,12 +31,10 @@ services:
     depends_on:
       db: {condition: service_healthy}
       egress-proxy: {condition: service_started}
-    volumes: ["./backend:/app", "./reports:/app/reports", "snapshots:/app/snapshots"]
+    volumes: ["./backend:/app", "./reports:/app/reports"]
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
   preview:
     build: ./preview
-    ports: ["8081:8080"]
-    volumes: ["snapshots:/data:ro"]
     networks: [preview_internal]
     restart: unless-stopped
   dashboard:
@@ -48,7 +46,6 @@ services:
     depends_on: [api]
 volumes:
   pgdata:
-  snapshots:
 networks:
   app_internal:
     internal: true
