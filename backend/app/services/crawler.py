@@ -28,7 +28,10 @@ async def crawl_read_only(start_url, max_pages=None):
     limit=min(max_pages or settings.crawl_max_pages,settings.crawl_max_pages)
     seen=set(); queue=deque([start_url]); pages=[]
     async with async_playwright() as p:
-        browser=await p.chromium.launch(headless=True)
+        browser=await p.chromium.launch(
+            headless=True,
+            proxy={"server": settings.snapshot_egress_proxy_url},
+        )
         auth=None
         if settings.staging_basic_auth_user and settings.staging_basic_auth_password:
             auth={"username":settings.staging_basic_auth_user,"password":settings.staging_basic_auth_password}
