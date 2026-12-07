@@ -89,7 +89,7 @@ def _same_origin(url: str, origin: tuple[str, str, int]) -> bool:
 
 async def build_static_snapshot(start_url: str, destination: str, *,
                                 max_pages: int = 100, max_assets: int = 500,
-                                max_bytes: int = 50_000_000, delay_seconds: float = 1.5) -> dict:
+                                max_bytes: int = 50_000_000, delay_seconds: float = 1.5, preview_prefix: str = "") -> dict:
     """Download a limited same-origin static snapshot; never submits forms or follows cross-origin links."""
     origin = _origin(start_url)
     _assert_public_dns(origin[1])
@@ -177,7 +177,7 @@ async def build_static_snapshot(start_url: str, destination: str, *,
                 target = urldefrag(urljoin(url, a.get("href", "")))[0]
                 if _same_origin(target, origin):
                     queue.append(target)
-                    a["href"] = "/" + str(Path("pages") / _local_name(target))
+                    a["href"] = preview_prefix.rstrip("/") + "/" + str(Path("pages") / _local_name(target))
                 else:
                     a["rel"] = "nofollow noopener noreferrer"
             for tag in soup.find_all(True):
@@ -196,7 +196,7 @@ async def build_static_snapshot(start_url: str, destination: str, *,
                             out.parent.mkdir(parents=True, exist_ok=True)
                             out.write_bytes(asset_response.content)
                             seen_assets.add(absolute)
-                            tag[attr] = "/" + str(Path("assets") / asset_path)
+                            tag[attr] = preview_prefix.rstrip("/") + "/" + str(Path("assets") / asset_path)
                     elif _is_tracking(absolute):
                         tag.attrs.pop(attr, None)
                     elif urlparse(absolute).scheme in ("http", "https") and urlparse(absolute).hostname != origin[1]:
