@@ -174,9 +174,11 @@ def build_snapshot_background(website_id: str, snapshot_id: str):
         snapshot.status = "building"; db.commit()
         destination = Path(settings.snapshot_storage_dir) / snapshot.storage_key
         import asyncio
+        preview_prefix = "/s/" + snapshot.storage_key
         report = asyncio.run(build_static_snapshot(item.submitted_url, str(destination),
             max_pages=settings.snapshot_max_pages, max_assets=settings.snapshot_max_assets,
-            max_bytes=settings.snapshot_max_bytes))
+            max_bytes=settings.snapshot_max_bytes, preview_prefix=preview_prefix))
+        report["preview_url"] = settings.snapshot_preview_base_url.rstrip("/") + preview_prefix + "/pages/index.html"
         snapshot.report = report
         snapshot.status = report.get("status", "completed")
         snapshot.completed_at = datetime.now(timezone.utc)
@@ -197,4 +199,4 @@ def get_website_import(website_id: str, x_import_token: str | None = Header(defa
     if not item: raise HTTPException(404, "Website import niet gevonden.")
     snapshots = db.query(WebsiteSnapshot).filter_by(website_import_id=item.id).order_by(WebsiteSnapshot.version.desc()).all()
     return {"id": item.id, "url": item.submitted_url, "status": item.status,
-            "snapshots": [{"id": s.id, "version": s.version, "status": s.status, "report": s.report} for s in snapshots]}
+            "snapshots": [{"id": s.id, "version": s.version, "status": s.status, "preview_url": s.report.get("preview_url"), "report": s.report} for s in snapshots]}
