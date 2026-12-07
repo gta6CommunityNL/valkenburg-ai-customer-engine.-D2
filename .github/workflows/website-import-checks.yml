@@ -1,0 +1,25 @@
+name: Website import checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements.txt
+      - run: python -m compileall -q backend/app
+      - run: PYTHONPATH=backend pytest -q backend/tests
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t vv-snapshot-preview ./preview
+      - run: docker run --rm vv-snapshot-preview nginx -t
+      - run: docker compose config
