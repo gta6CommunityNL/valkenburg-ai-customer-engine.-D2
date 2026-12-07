@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     snapshot_storage_bucket: str = "vv-private-snapshots"
     snapshot_preview_max_file_bytes: int = 5000000
     supabase_auth_timeout_seconds: float = 5.0
+    cors_allowed_origins: str = "http://localhost:3000"
     snapshot_egress_proxy_url: str = "http://egress-proxy:3128"
     snapshot_storage_dir: str = "./snapshots"
     snapshot_preview_base_url: str = "http://localhost:8081"
