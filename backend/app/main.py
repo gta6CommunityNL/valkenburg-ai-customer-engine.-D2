@@ -20,7 +20,7 @@ def health():
 def status(member: WorkspaceMember = Depends(get_workspace_member)):
     return {"ga4": ga4_status(), "search_console": gsc_status(), "production_mode": "read_only",
             "scan_target": "staging_only", "staging_url_configured": bool(settings.staging_base_url),
-            "website_import_enabled": bool(settings.supabase_url and settings.supabase_publishable_key),
+            "website_import_enabled": bool(settings.supabase_url and settings.supabase_publishable_key and settings.supabase_service_role_key),
             "snapshot_storage": "private_supabase_storage" if settings.supabase_url and settings.supabase_service_role_key else "not_configured"}
 
 @app.get("/api/personas")
@@ -200,7 +200,7 @@ def serve_snapshot_file(
     member: WorkspaceMember = Depends(get_workspace_member),
     db: Session = Depends(get_db),
 ):
-    if not file_path or file_path.startswith("/") or "\\\\" in file_path:
+    if not file_path or file_path.startswith("/") or chr(92) in file_path:
         raise HTTPException(404, "Snapshotbestand niet gevonden.")
     parts = file_path.split("/")
     if any(part in {"", ".", ".."} for part in parts) or len(parts) > 20:
