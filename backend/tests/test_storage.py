@@ -27,6 +27,7 @@ class FakeResponse:
 
 class FakeClient:
     calls = []
+    response = None
 
     def __init__(self, *args, **kwargs):
         pass
@@ -43,7 +44,7 @@ class FakeClient:
 
     def stream(self, method, url, headers):
         self.calls.append((method, url, headers))
-        return FakeResponse(b"<html>safe</html>", {"content-type": "text/html; charset=utf-8"})
+        return self.response or FakeResponse(b"<html>safe</html>", {"content-type": "text/html; charset=utf-8"})
 
 
 def configure(monkeypatch):
@@ -51,6 +52,7 @@ def configure(monkeypatch):
     monkeypatch.setattr(storage.settings, "supabase_service_role_key", "server-only-test-key")
     monkeypatch.setattr(storage.settings, "snapshot_storage_bucket", "vv-private-snapshots")
     FakeClient.calls = []
+    FakeClient.response = None
     monkeypatch.setattr(storage.httpx, "Client", FakeClient)
 
 
@@ -76,11 +78,26 @@ def test_download_returns_content_and_mime_type(monkeypatch):
     assert mime == "text/html"
 
 
+def test_download_enforces_streamed_size_limit(monkeypatch):
+    configure(monkeypatch)
+    FakeClient.response = FakeResponse(b"12345", {"content-type": "text/plain"})
+    with pytest.raises(storage.StorageError):
+        storage.download_snapshot_object("workspace/import/snapshot", "pages/a.txt", max_bytes=4)
+
+
 @pytest.mark.parametrize("key", ["../secret", "/absolute", "a//b", "a/../b", "a\\\\b"])
 def test_object_url_rejects_traversal(monkeypatch, key):
     configure(monkeypatch)
     with pytest.raises(ValueError):
         storage._object_url(key)
+
+
+@pytest.mark.parametrize("path", ["../secret", "/absolute", "a//b", "a/../b", "a\\\\b"])
+def test_download_rejects_traversal_before_request(monkeypatch, path):
+    configure(monkeypatch)
+    with pytest.raises(ValueError):
+        storage.download_snapshot_object("workspace/import/snapshot", path, max_bytes=1024)
+    assert FakeClient.calls == []
 
 
 def test_storage_fails_closed_without_service_role_key(monkeypatch):
