@@ -16,6 +16,11 @@ jobs:
       - run: pip install -r backend/requirements.txt
       - run: python -m compileall -q backend/app
       - run: docker build -t vv-backend ./backend
+      - name: Enforce backend image size below 500 MB
+        run: |
+          size=$(docker image inspect vv-backend --format='{{.Size}}')
+          echo "Backend image size: ${size} bytes"
+          test "$size" -lt 500000000
       - run: PYTHONPATH=backend:. pytest -q backend/tests
   preview:
     runs-on: ubuntu-latest
