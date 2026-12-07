@@ -1,7 +1,15 @@
+import importlib.util
 import socket
+from pathlib import Path
+
 import pytest
 
-from egress_proxy.proxy import validate_host_port, validate_resolved_addresses
+_proxy_path = Path(__file__).resolve().parents[2] / "egress-proxy" / "proxy.py"
+_spec = importlib.util.spec_from_file_location("vv_egress_proxy", _proxy_path)
+_proxy = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_proxy)
+validate_host_port = _proxy.validate_host_port
+validate_resolved_addresses = _proxy.validate_resolved_addresses
 
 
 def _record(address):
