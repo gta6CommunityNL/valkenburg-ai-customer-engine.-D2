@@ -15,6 +15,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r backend/requirements.txt
       - run: python -m compileall -q backend/app
+      - run: docker build -t vv-backend ./backend
       - run: PYTHONPATH=backend:. pytest -q backend/tests
   preview:
     runs-on: ubuntu-latest
@@ -41,3 +42,4 @@ jobs:
           cache-dependency-path: dashboard/package.json
       - run: npm install
       - run: npm run build
+      - run: docker build -t vv-dashboard ./dashboard
