@@ -100,5 +100,7 @@ def download_snapshot_object(storage_key: str, relative_path: str, *, max_bytes:
                 body = b"".join(chunks)
                 content_type = response.headers.get("content-type", mimetypes.guess_type(parts[-1])[0] or "application/octet-stream")
                 return body, content_type.split(";", 1)[0].strip().lower()
+    except FileNotFoundError:
+        raise
     except (httpx.HTTPError, OSError) as exc:
         raise StorageError("Private snapshot download failed.") from exc
