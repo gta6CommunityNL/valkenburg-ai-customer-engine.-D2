@@ -180,7 +180,9 @@ async def build_static_snapshot(start_url: str, destination: str, *,
                     queue.append(target)
                     a["href"] = preview_prefix.rstrip("/") + "/" + str(Path("pages") / _local_name(target))
                 else:
-                    a["rel"] = "nofollow noopener noreferrer"
+                    a["data-external-link-blocked"] = "true"
+                    a["title"] = "Externe link uitgeschakeld in de offline testkopie"
+                    a["href"] = "#external-link-disabled"
             for tag in soup.find_all(True):
                 if tag.name == "a":
                     continue
