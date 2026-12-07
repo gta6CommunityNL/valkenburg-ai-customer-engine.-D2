@@ -104,6 +104,7 @@ from urllib.parse import urlparse
 import dns.resolver
 from app.models import WebsiteImport, WebsiteSnapshot
 from app.services.snapshot import build_static_snapshot, _origin, _assert_public_dns
+from app.services.storage import snapshot_path
 
 def require_import_token(x_import_token: str | None):
     if not settings.import_api_token:
@@ -172,7 +173,7 @@ def build_snapshot_background(website_id: str, snapshot_id: str):
         snapshot = db.query(WebsiteSnapshot).filter_by(id=snapshot_id).first()
         if not item or not snapshot: return
         snapshot.status = "building"; db.commit()
-        destination = Path(settings.snapshot_storage_dir) / snapshot.storage_key
+        destination = snapshot_path(snapshot.storage_key)
         import asyncio
         preview_prefix = "/s/" + snapshot.storage_key
         report = asyncio.run(build_static_snapshot(item.submitted_url, str(destination),
