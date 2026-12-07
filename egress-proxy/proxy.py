@@ -68,10 +68,10 @@ async def pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
 async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
     upstream_writer = None
     try:
-        header = await asyncio.wait_for(reader.readuntil(b"\\r\\n\\r\\n"), timeout=CONNECT_TIMEOUT)
+        header = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=CONNECT_TIMEOUT)
         if len(header) > MAX_HEADER:
             raise ValueError("header too large")
-        lines = header.decode("ascii", "strict").split("\\r\\n")
+        lines = header.decode("ascii", "strict").split("\r\n")
         parts = lines[0].split()
         if len(parts) != 3 or parts[0].upper() != "CONNECT" or parts[2] not in ("HTTP/1.0", "HTTP/1.1"):
             raise ValueError("CONNECT required")
@@ -90,12 +90,12 @@ async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
                 last_error = exc
         if upstream_writer is None:
             raise OSError("no validated address could be reached") from last_error
-        writer.write(b"HTTP/1.1 200 Connection Established\\r\\nProxy-Agent: VV-Egress\\r\\n\\r\\n")
+        writer.write(b"HTTP/1.1 200 Connection Established\r\nProxy-Agent: VV-Egress\r\n\r\n")
         await writer.drain()
         await asyncio.gather(pipe(reader, upstream_writer), pipe(upstream_reader, writer))
     except Exception:
         try:
-            writer.write(b"HTTP/1.1 403 Forbidden\\r\\nConnection: close\\r\\nContent-Length: 0\\r\\n\\r\\n")
+            writer.write(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n")
             await writer.drain()
         except OSError:
             pass
