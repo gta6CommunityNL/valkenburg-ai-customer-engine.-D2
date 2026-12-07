@@ -22,4 +22,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t vv-snapshot-preview ./preview
       - run: docker run --rm vv-snapshot-preview nginx -t
+      - run: cp .env.example .env
       - run: docker compose config
