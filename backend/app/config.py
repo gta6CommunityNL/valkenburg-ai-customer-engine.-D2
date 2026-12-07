@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     app_secret: str = "unsafe-dev-secret"
     database_url: str = "sqlite:///./local.db"
     vv_workspace_id: str = "64117c4e-95e6-4568-99c4-1473f6dc1261"
+    local_dev_user_id: str | None = None
     openai_api_key: str | None = None
     openai_model: str = "gpt-4.1"
     target_production_url: str = "https://valkenburgverhalen.nl"
