@@ -163,10 +163,11 @@ def build_snapshot_background(website_id: str, snapshot_id: str):
     import asyncio
     import shutil
     import tempfile
-    temp_root = Path(settings.snapshot_storage_dir).resolve()
-    temp_root.mkdir(parents=True, exist_ok=True)
-    destination = Path(tempfile.mkdtemp(prefix="snapshot-", dir=temp_root))
+    destination = None
     try:
+        temp_root = Path(settings.snapshot_storage_dir).resolve()
+        temp_root.mkdir(parents=True, exist_ok=True)
+        destination = Path(tempfile.mkdtemp(prefix="snapshot-", dir=temp_root))
         item = db.query(WebsiteImport).filter_by(id=website_id).first()
         snapshot = db.query(WebsiteSnapshot).filter_by(id=snapshot_id).first()
         if not item or not snapshot:
@@ -190,7 +191,8 @@ def build_snapshot_background(website_id: str, snapshot_id: str):
             snapshot.status = "failed"; snapshot.report = {"error": str(exc)[:300]}
             snapshot.completed_at = datetime.now(timezone.utc); db.commit()
     finally:
-        shutil.rmtree(destination, ignore_errors=True)
+        if destination is not None:
+            shutil.rmtree(destination, ignore_errors=True)
         db.close()
 
 @app.get("/api/snapshots/{snapshot_id}/{file_path:path}")
