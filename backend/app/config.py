@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     max_personas_per_run: int = 5
     import_api_token: str | None = None
     snapshot_storage_dir: str = "./snapshots"
+    snapshot_preview_base_url: str = "http://localhost:8081"
     snapshot_max_pages: int = 100
     snapshot_max_assets: int = 500
     snapshot_max_bytes: int = 50000000
