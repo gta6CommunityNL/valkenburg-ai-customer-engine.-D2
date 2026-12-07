@@ -1,6 +1,6 @@
 from uuid import uuid4
 from datetime import datetime, timezone
-from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, Header
 from sqlalchemy.orm import Session
 from app.db import get_db, SessionLocal
 from app.models import Run, Approval, Persona, Finding
@@ -110,7 +110,7 @@ def require_import_token(x_import_token: str | None):
         raise HTTPException(401, "Invalid import access token.")
 
 @app.post("/api/websites/import-request")
-def create_website_import(payload: dict, x_import_token: str | None = None, db: Session = Depends(get_db)):
+def create_website_import(payload: dict, x_import_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     require_import_token(x_import_token)
     raw_url = str(payload.get("url", "")).strip()
     try:
