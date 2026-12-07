@@ -9,7 +9,7 @@ from app.schemas import RunCreate, ApprovalDecision
 from app.services.runner import execute_run
 from app.services.analytics import ga4_status, gsc_status, fetch_ga4_summary, fetch_gsc_summary
 
-app = FastAPI(title="Valkenburg Verhalen AI Customer Simulation Engine", version="0.2.0")
+app = FastAPI(title="AI Website Optimization Platform — Import API", version="0.3.0")
 
 @app.get("/health")
 def health():
@@ -18,7 +18,9 @@ def health():
 @app.get("/api/status")
 def status():
     return {"ga4": ga4_status(), "search_console": gsc_status(), "production_mode": "read_only",
-            "scan_target": "staging_only", "staging_url_configured": bool(settings.staging_base_url)}
+            "scan_target": "staging_only", "staging_url_configured": bool(settings.staging_base_url),
+            "website_import_enabled": bool(settings.import_api_token),
+            "snapshot_storage": "local_development_only"}
 
 @app.get("/api/personas")
 def personas(db: Session = Depends(get_db)):
@@ -132,7 +134,7 @@ def create_website_import(payload: dict, x_import_token: str | None = Header(def
 
 @app.post("/api/websites/{website_id}/verify")
 def verify_website_import(website_id: str, background: BackgroundTasks,
-                          x_import_token: str | None = None, db: Session = Depends(get_db)):
+                          x_import_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     require_import_token(x_import_token)
     item = db.query(WebsiteImport).filter_by(id=website_id, workspace_id=settings.vv_workspace_id).first()
     if not item:
@@ -189,7 +191,7 @@ def build_snapshot_background(website_id: str, snapshot_id: str):
         db.close()
 
 @app.get("/api/websites/{website_id}")
-def get_website_import(website_id: str, x_import_token: str | None = None, db: Session = Depends(get_db)):
+def get_website_import(website_id: str, x_import_token: str | None = Header(default=None), db: Session = Depends(get_db)):
     require_import_token(x_import_token)
     item = db.query(WebsiteImport).filter_by(id=website_id, workspace_id=settings.vv_workspace_id).first()
     if not item: raise HTTPException(404, "Website import niet gevonden.")
