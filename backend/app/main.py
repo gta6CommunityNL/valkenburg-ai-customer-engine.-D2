@@ -1,6 +1,6 @@
 from uuid import uuid4
 from datetime import datetime, timezone
-from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, Response
 from sqlalchemy.orm import Session
 from app.db import get_db, SessionLocal
 from app.models import Run, Approval, Persona, Finding
@@ -21,7 +21,7 @@ def status(member: WorkspaceMember = Depends(get_workspace_member)):
     return {"ga4": ga4_status(), "search_console": gsc_status(), "production_mode": "read_only",
             "scan_target": "staging_only", "staging_url_configured": bool(settings.staging_base_url),
             "website_import_enabled": bool(settings.supabase_url and settings.supabase_publishable_key),
-            "snapshot_storage": "local_development_only"}
+            "snapshot_storage": "private_supabase_storage" if settings.supabase_url and settings.supabase_service_role_key else "not_configured"}
 
 @app.get("/api/personas")
 def personas(member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
@@ -104,7 +104,7 @@ from urllib.parse import urlparse
 import dns.resolver
 from app.models import WebsiteImport, WebsiteSnapshot
 from app.services.snapshot import build_static_snapshot, _origin, _assert_public_dns
-from app.services.storage import snapshot_path
+from app.services.storage import upload_snapshot_directory, download_snapshot_object, StorageConfigurationError, StorageError
 
 @app.post("/api/websites/import-request")
 def create_website_import(payload: dict, member: WorkspaceMember = Depends(require_roles("owner", "editor")), db: Session = Depends(get_db)):
@@ -160,18 +160,25 @@ def verify_website_import(website_id: str, background: BackgroundTasks,
 
 def build_snapshot_background(website_id: str, snapshot_id: str):
     db = SessionLocal()
+    import asyncio
+    import shutil
+    import tempfile
+    temp_root = Path(settings.snapshot_storage_dir).resolve()
+    temp_root.mkdir(parents=True, exist_ok=True)
+    destination = Path(tempfile.mkdtemp(prefix="snapshot-", dir=temp_root))
     try:
         item = db.query(WebsiteImport).filter_by(id=website_id).first()
         snapshot = db.query(WebsiteSnapshot).filter_by(id=snapshot_id).first()
-        if not item or not snapshot: return
+        if not item or not snapshot:
+            return
         snapshot.status = "building"; db.commit()
-        destination = snapshot_path(snapshot.storage_key)
-        import asyncio
-        preview_prefix = "/s/" + snapshot.storage_key
+        preview_prefix = "/api/snapshots/" + snapshot.id
         report = asyncio.run(build_static_snapshot(item.submitted_url, str(destination),
             max_pages=settings.snapshot_max_pages, max_assets=settings.snapshot_max_assets,
             max_bytes=settings.snapshot_max_bytes, preview_prefix=preview_prefix))
-        report["preview_url"] = settings.snapshot_preview_base_url.rstrip("/") + preview_prefix + "/pages/index.html"
+        uploaded = upload_snapshot_directory(destination, snapshot.storage_key)
+        report["storage"] = {"provider": "supabase_private", "objects_uploaded": uploaded}
+        report["preview_url"] = preview_prefix + "/pages/index.html"
         snapshot.report = report
         snapshot.status = report.get("status", "completed")
         snapshot.completed_at = datetime.now(timezone.utc)
@@ -180,10 +187,62 @@ def build_snapshot_background(website_id: str, snapshot_id: str):
         db.rollback()
         snapshot = db.query(WebsiteSnapshot).filter_by(id=snapshot_id).first()
         if snapshot:
-            snapshot.status = "failed"; snapshot.report = {"error": str(exc)[:500]}
+            snapshot.status = "failed"; snapshot.report = {"error": str(exc)[:300]}
             snapshot.completed_at = datetime.now(timezone.utc); db.commit()
     finally:
+        shutil.rmtree(destination, ignore_errors=True)
         db.close()
+
+@app.get("/api/snapshots/{snapshot_id}/{file_path:path}")
+def serve_snapshot_file(
+    snapshot_id: str,
+    file_path: str,
+    member: WorkspaceMember = Depends(get_workspace_member),
+    db: Session = Depends(get_db),
+):
+    if not file_path or file_path.startswith("/") or "\\\\" in file_path:
+        raise HTTPException(404, "Snapshotbestand niet gevonden.")
+    parts = file_path.split("/")
+    if any(part in {"", ".", ".."} for part in parts) or len(parts) > 20:
+        raise HTTPException(404, "Snapshotbestand niet gevonden.")
+    snapshot = db.query(WebsiteSnapshot).filter_by(
+        id=snapshot_id, workspace_id=member.workspace_id
+    ).first()
+    if not snapshot or snapshot.status not in {"captured", "partial"}:
+        raise HTTPException(404, "Snapshot niet gevonden.")
+    website = db.query(WebsiteImport).filter_by(
+        id=snapshot.website_import_id, workspace_id=member.workspace_id
+    ).first()
+    if not website or website.status != "verified":
+        raise HTTPException(404, "Snapshot niet gevonden.")
+    try:
+        body, content_type = download_snapshot_object(
+            snapshot.storage_key, file_path, max_bytes=settings.snapshot_preview_max_file_bytes
+        )
+    except FileNotFoundError:
+        raise HTTPException(404, "Snapshotbestand niet gevonden.")
+    except StorageConfigurationError:
+        raise HTTPException(503, "Private snapshot storage is niet geconfigureerd.")
+    except (StorageError, ValueError):
+        raise HTTPException(502, "Snapshotbestand kon niet veilig worden opgehaald.")
+    allowed_types = {
+        "text/html", "text/css", "text/plain", "application/json",
+        "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif",
+        "image/svg+xml", "image/x-icon", "font/woff", "font/woff2",
+        "font/ttf", "font/otf", "application/font-woff", "application/octet-stream",
+    }
+    if content_type not in allowed_types:
+        raise HTTPException(415, "Bestandstype niet toegestaan in preview.")
+    headers = {
+        "Content-Security-Policy": "default-src 'none'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; media-src 'self'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "X-Frame-Options": "DENY",
+        "Cache-Control": "private, no-store, max-age=0",
+        "Content-Disposition": "inline",
+    }
+    return Response(content=body, media_type=content_type, headers=headers)
+
 
 @app.get("/api/websites/{website_id}")
 def get_website_import(website_id: str, member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
