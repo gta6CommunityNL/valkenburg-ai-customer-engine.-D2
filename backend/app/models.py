@@ -77,3 +77,29 @@ class Approval(Base):
     approved_by: Mapped[str | None] = mapped_column(Uuid(as_uuid=False), nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+class WebsiteImport(Base):
+    __tablename__ = "website_imports"
+    __table_args__ = {"schema": SCHEMA}
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), nullable=False)
+    submitted_url: Mapped[str] = mapped_column(Text, nullable=False)
+    normalized_origin: Mapped[str] = mapped_column(Text, nullable=False)
+    verification_token: Mapped[str] = mapped_column(String(100), nullable=False)
+    verification_method: Mapped[str] = mapped_column(String(20), nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+class WebsiteSnapshot(Base):
+    __tablename__ = "website_snapshots"
+    __table_args__ = {"schema": SCHEMA}
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), nullable=False)
+    website_import_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), ForeignKey(f"{SCHEMA}.website_imports.id"), nullable=False)
+    version: Mapped[int] = mapped_column(nullable=False)
+    storage_key: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(40), nullable=False)
+    report: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
