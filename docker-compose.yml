@@ -47,7 +47,9 @@ services:
     networks: [preview_internal]
     restart: unless-stopped
   dashboard:
-    build: ./dashboard
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile.dev
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
       NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL:-}
@@ -56,6 +58,7 @@ services:
     ports: ["3000:3000"]
     networks: [app_internal]
     depends_on: [api]
+    volumes: ["./dashboard:/app", "/app/node_modules"]
 volumes:
   pgdata:
 networks:
