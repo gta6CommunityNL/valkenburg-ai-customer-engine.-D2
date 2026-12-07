@@ -1,0 +1,63 @@
+services:
+  - type: pserv
+    name: vv-ai-egress-proxy
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerContext: ./egress-proxy
+    dockerfilePath: ./egress-proxy/Dockerfile
+    autoDeploy: false
+    envVars: []
+
+  - type: web
+    name: vv-ai-customer-api
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: APP_ENV
+        value: staging
+      - key: DATABASE_URL
+        sync: false
+      - key: VV_WORKSPACE_ID
+        value: 64117c4e-95e6-4568-99c4-1473f6dc1261
+      - key: SUPABASE_URL
+        value: https://jtplhrofftrldouqnbfa.supabase.co
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SNAPSHOT_STORAGE_BUCKET
+        value: vv-private-snapshots
+      - key: SNAPSHOT_EGRESS_PROXY_URL
+        value: http://vv-ai-egress-proxy:3128
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://vv-ai-customer-dashboard.onrender.com
+      - key: STAGING_BASE_URL
+        value: https://wordpress-1665759-6824869.cloudwaysapps.com
+      - key: STAGING_ALLOWED_HOSTS
+        value: wordpress-1665759-6824869.cloudwaysapps.com
+      - key: OPENAI_API_KEY
+        sync: false
+
+  - type: web
+    name: vv-ai-customer-dashboard
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerContext: ./dashboard
+    dockerfilePath: ./dashboard/Dockerfile
+    autoDeploy: false
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        value: https://vv-ai-customer-api.onrender.com
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        value: https://jtplhrofftrldouqnbfa.supabase.co
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: NEXT_PUBLIC_STAGING_TARGET
+        value: https://wordpress-1665759-6824869.cloudwaysapps.com
