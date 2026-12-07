@@ -1,6 +1,6 @@
 from uuid import uuid4
 from datetime import datetime, timezone
-from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, Header
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from sqlalchemy.orm import Session
 from app.db import get_db, SessionLocal
 from app.models import Run, Approval, Persona, Finding
@@ -8,6 +8,7 @@ from app.config import settings
 from app.schemas import RunCreate, ApprovalDecision
 from app.services.runner import execute_run
 from app.services.analytics import ga4_status, gsc_status, fetch_ga4_summary, fetch_gsc_summary
+from app.auth import WorkspaceMember, get_workspace_member, require_roles
 
 app = FastAPI(title="AI Website Optimization Platform — Import API", version="0.3.0")
 
@@ -16,24 +17,24 @@ def health():
     return {"status": "ok", "environment": settings.app_env, "production_write_access": False}
 
 @app.get("/api/status")
-def status():
+def status(member: WorkspaceMember = Depends(get_workspace_member)):
     return {"ga4": ga4_status(), "search_console": gsc_status(), "production_mode": "read_only",
             "scan_target": "staging_only", "staging_url_configured": bool(settings.staging_base_url),
             "website_import_enabled": bool(settings.import_api_token),
             "snapshot_storage": "local_development_only"}
 
 @app.get("/api/personas")
-def personas(db: Session = Depends(get_db)):
+def personas(member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
     return [{"id": p.id, "name": p.name, "language": p.language, "profile": p.profile}
-            for p in db.query(Persona).filter_by(workspace_id=settings.vv_workspace_id, active=True).all()]
+            for p in db.query(Persona).filter_by(workspace_id=member.workspace_id, active=True).all()]
 
 @app.post("/api/runs")
-def create_run(payload: RunCreate, background: BackgroundTasks, db: Session = Depends(get_db)):
+def create_run(payload: RunCreate, background: BackgroundTasks, member: WorkspaceMember = Depends(require_roles("owner", "editor")), db: Session = Depends(get_db)):
     try:
         settings.assert_staging_target(str(payload.target_url))
     except ValueError as exc:
         raise HTTPException(400, str(exc))
-    run = Run(id=str(uuid4()), workspace_id=settings.vv_workspace_id, target_url=str(payload.target_url),
+    run = Run(id=str(uuid4()), workspace_id=member.workspace_id, target_url=str(payload.target_url),
               target_environment="staging", mode="read_only", status="queued", created_at=datetime.now(timezone.utc))
     db.add(run)
     db.commit()
@@ -50,13 +51,13 @@ def run_background(run_id):
         db.close()
 
 @app.get("/api/runs")
-def list_runs(db: Session = Depends(get_db)):
+def list_runs(member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
     return [{"id": r.id, "target_url": r.target_url, "status": r.status, "created_at": r.created_at, "summary": r.summary}
-            for r in db.query(Run).filter_by(workspace_id=settings.vv_workspace_id).order_by(Run.created_at.desc()).limit(50).all()]
+            for r in db.query(Run).filter_by(workspace_id=member.workspace_id).order_by(Run.created_at.desc()).limit(50).all()]
 
 @app.get("/api/runs/{run_id}")
-def get_run(run_id: str, db: Session = Depends(get_db)):
-    r = db.query(Run).filter_by(id=run_id, workspace_id=settings.vv_workspace_id).first()
+def get_run(run_id: str, member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
+    r = db.query(Run).filter_by(id=run_id, workspace_id=member.workspace_id).first()
     if not r:
         raise HTTPException(404, "Run not found")
     findings = db.query(Finding).filter_by(run_id=r.id).all()
@@ -66,28 +67,28 @@ def get_run(run_id: str, db: Session = Depends(get_db)):
                           "confidence": float(f.confidence or 0)} for f in findings]}
 
 @app.get("/api/analytics/ga4")
-def ga4():
+def ga4(member: WorkspaceMember = Depends(get_workspace_member)):
     try:
         return fetch_ga4_summary()
     except Exception as exc:
         raise HTTPException(502, f"GA4 read failed: {str(exc)[:200]}")
 
 @app.get("/api/analytics/search-console")
-def search_console():
+def search_console(member: WorkspaceMember = Depends(get_workspace_member)):
     try:
         return fetch_gsc_summary()
     except Exception as exc:
         raise HTTPException(502, f"Search Console read failed: {str(exc)[:200]}")
 
 @app.get("/api/approvals")
-def approvals(db: Session = Depends(get_db)):
+def approvals(member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
     return [{"id": a.id, "run_id": a.run_id, "title": a.title, "rationale": a.rationale,
              "proposal": a.proposed_diff, "status": a.status}
-            for a in db.query(Approval).filter_by(workspace_id=settings.vv_workspace_id).all()]
+            for a in db.query(Approval).filter_by(workspace_id=member.workspace_id).all()]
 
 @app.post("/api/approvals/{approval_id}/decision")
-def decide(approval_id: str, payload: ApprovalDecision, db: Session = Depends(get_db)):
-    a = db.query(Approval).filter_by(id=approval_id, workspace_id=settings.vv_workspace_id).first()
+def decide(approval_id: str, payload: ApprovalDecision, member: WorkspaceMember = Depends(require_roles("owner", "editor")), db: Session = Depends(get_db)):
+    a = db.query(Approval).filter_by(id=approval_id, workspace_id=member.workspace_id).first()
     if not a:
         raise HTTPException(404, "Approval not found")
     a.status = "approved_for_staging" if payload.decision == "approve_for_staging" else "rejected"
@@ -96,8 +97,7 @@ def decide(approval_id: str, payload: ApprovalDecision, db: Session = Depends(ge
     db.commit()
     return {"id": a.id, "status": a.status, "message": "Besluit geregistreerd; geen live websitewijziging uitgevoerd."}
 
-# Website import & static snapshot foundation. Protected by a separate server-side token
-# until customer authentication and workspace membership are implemented.
+# Website import endpoints require validated Supabase sessions and workspace roles.
 import secrets
 from pathlib import Path
 from urllib.parse import urlparse
@@ -106,15 +106,8 @@ from app.models import WebsiteImport, WebsiteSnapshot
 from app.services.snapshot import build_static_snapshot, _origin, _assert_public_dns
 from app.services.storage import snapshot_path
 
-def require_import_token(x_import_token: str | None):
-    if not settings.import_api_token:
-        raise HTTPException(503, "Website import is disabled until IMPORT_API_TOKEN is configured.")
-    if not x_import_token or not secrets.compare_digest(x_import_token, settings.import_api_token):
-        raise HTTPException(401, "Invalid import access token.")
-
 @app.post("/api/websites/import-request")
-def create_website_import(payload: dict, x_import_token: str | None = Header(default=None), db: Session = Depends(get_db)):
-    require_import_token(x_import_token)
+def create_website_import(payload: dict, member: WorkspaceMember = Depends(require_roles("owner", "editor")), db: Session = Depends(get_db)):
     raw_url = str(payload.get("url", "")).strip()
     try:
         origin = _origin(raw_url)
@@ -124,7 +117,7 @@ def create_website_import(payload: dict, x_import_token: str | None = Header(def
     normalized = f"https://{origin[1]}"
     token = secrets.token_urlsafe(24)
     item = WebsiteImport(
-        id=str(uuid4()), workspace_id=settings.vv_workspace_id, submitted_url=raw_url,
+        id=str(uuid4()), workspace_id=member.workspace_id, submitted_url=raw_url,
         normalized_origin=normalized, verification_token=token,
         verification_method="dns_txt", status="pending_verification"
     )
@@ -135,9 +128,8 @@ def create_website_import(payload: dict, x_import_token: str | None = Header(def
 
 @app.post("/api/websites/{website_id}/verify")
 def verify_website_import(website_id: str, background: BackgroundTasks,
-                          x_import_token: str | None = Header(default=None), db: Session = Depends(get_db)):
-    require_import_token(x_import_token)
-    item = db.query(WebsiteImport).filter_by(id=website_id, workspace_id=settings.vv_workspace_id).first()
+                          member: WorkspaceMember = Depends(require_roles("owner", "editor")), db: Session = Depends(get_db)):
+    item = db.query(WebsiteImport).filter_by(id=website_id, workspace_id=member.workspace_id).first()
     if not item:
         raise HTTPException(404, "Website import niet gevonden.")
     if item.status == "verified":
@@ -158,9 +150,9 @@ def verify_website_import(website_id: str, background: BackgroundTasks,
     item.status = "verified"; item.verified_at = datetime.now(timezone.utc); db.commit()
     snapshot_id = str(uuid4())
     previous = db.query(WebsiteSnapshot).filter_by(website_import_id=item.id).count()
-    snapshot = WebsiteSnapshot(id=snapshot_id, workspace_id=settings.vv_workspace_id,
+    snapshot = WebsiteSnapshot(id=snapshot_id, workspace_id=member.workspace_id,
         website_import_id=item.id, version=previous + 1,
-        storage_key=f"{settings.vv_workspace_id}/{item.id}/{snapshot_id}",
+        storage_key=f"{member.workspace_id}/{item.id}/{snapshot_id}",
         status="queued", report={})
     db.add(snapshot); db.commit()
     background.add_task(build_snapshot_background, item.id, snapshot.id)
@@ -194,9 +186,8 @@ def build_snapshot_background(website_id: str, snapshot_id: str):
         db.close()
 
 @app.get("/api/websites/{website_id}")
-def get_website_import(website_id: str, x_import_token: str | None = Header(default=None), db: Session = Depends(get_db)):
-    require_import_token(x_import_token)
-    item = db.query(WebsiteImport).filter_by(id=website_id, workspace_id=settings.vv_workspace_id).first()
+def get_website_import(website_id: str, member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
+    item = db.query(WebsiteImport).filter_by(id=website_id, workspace_id=member.workspace_id).first()
     if not item: raise HTTPException(404, "Website import niet gevonden.")
     snapshots = db.query(WebsiteSnapshot).filter_by(website_import_id=item.id).order_by(WebsiteSnapshot.version.desc()).all()
     return {"id": item.id, "url": item.submitted_url, "status": item.status,
