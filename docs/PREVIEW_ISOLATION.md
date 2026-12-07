@@ -18,3 +18,7 @@
 
 ## Known limitation
 The MVP snapshot is static. JavaScript applications, API-driven pages, authenticated areas and transactional flows are not replayed. A report must identify missing dynamic functionality.
+
+
+## Local development
+Run `docker compose up --build`. The API writes snapshots to the named `snapshots` volume. The separate preview container mounts that volume read-only and serves snapshots on port 8081 with a restrictive CSP. This local setup is a development proof, not a customer-ready hosted deployment.
