@@ -1,6 +1,7 @@
 from uuid import uuid4, UUID
 from datetime import datetime, timezone
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, Response
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from app.db import get_db, SessionLocal
 from app.models import Run, Approval, Persona, Finding
@@ -11,6 +12,16 @@ from app.services.analytics import ga4_status, gsc_status, fetch_ga4_summary, fe
 from app.auth import WorkspaceMember, get_workspace_member, require_roles
 
 app = FastAPI(title="AI Website Optimization Platform — Import API", version="0.3.0")
+
+cors_origins = [origin.strip() for origin in settings.cors_allowed_origins.split(",") if origin.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Workspace-ID"],
+    max_age=600,
+)
 
 @app.get("/health")
 def health():
