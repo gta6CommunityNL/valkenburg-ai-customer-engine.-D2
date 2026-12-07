@@ -20,7 +20,7 @@ def health():
 def status(member: WorkspaceMember = Depends(get_workspace_member)):
     return {"ga4": ga4_status(), "search_console": gsc_status(), "production_mode": "read_only",
             "scan_target": "staging_only", "staging_url_configured": bool(settings.staging_base_url),
-            "website_import_enabled": bool(settings.import_api_token),
+            "website_import_enabled": bool(settings.supabase_url and settings.supabase_publishable_key),
             "snapshot_storage": "local_development_only"}
 
 @app.get("/api/personas")
