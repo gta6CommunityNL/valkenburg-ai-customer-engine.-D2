@@ -1,0 +1,45 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from urllib.parse import urlparse
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    app_env: str = "staging"
+    app_secret: str = "unsafe-dev-secret"
+    database_url: str = "sqlite:///./local.db"
+    vv_workspace_id: str = "64117c4e-95e6-4568-99c4-1473f6dc1261"
+    openai_api_key: str | None = None
+    openai_model: str = "gpt-4.1"
+    target_production_url: str = "https://valkenburgverhalen.nl"
+    allowed_production_hosts: str = "valkenburgverhalen.nl,www.valkenburgverhalen.nl"
+    staging_base_url: str = "https://wordpress-1665759-6824869.cloudwaysapps.com"
+    staging_allowed_hosts: str = "wordpress-1665759-6824869.cloudwaysapps.com"
+    staging_basic_auth_user: str | None = None
+    staging_basic_auth_password: str | None = None
+    google_application_credentials: str | None = None
+    ga4_property_id: str | None = None
+    gsc_site_url: str | None = None
+    crawl_max_pages: int = 40
+    crawl_timeout_ms: int = 20000
+    max_personas_per_run: int = 5
+
+    @property
+    def production_hosts(self):
+        return {v.strip().lower() for v in self.allowed_production_hosts.split(",") if v.strip()}
+
+    @property
+    def staging_hosts(self):
+        return {v.strip().lower() for v in self.staging_allowed_hosts.split(",") if v.strip()}
+
+    def assert_staging_target(self, url: str):
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname not in self.staging_hosts:
+            raise ValueError("Only the explicitly allowlisted HTTPS staging host can be scanned.")
+        return parsed.hostname
+
+    def assert_production_read_only_target(self, url: str):
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname not in self.production_hosts:
+            raise ValueError("Production URL must be HTTPS and match ALLOWED_PRODUCTION_HOSTS.")
+        return parsed.hostname
+
+settings = Settings()
