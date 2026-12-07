@@ -93,3 +93,106 @@ def decide(approval_id: str, payload: ApprovalDecision, db: Session = Depends(ge
         a.approved_at = datetime.now(timezone.utc)
     db.commit()
     return {"id": a.id, "status": a.status, "message": "Besluit geregistreerd; geen live websitewijziging uitgevoerd."}
+
+# Website import & static snapshot foundation. Protected by a separate server-side token
+# until customer authentication and workspace membership are implemented.
+import secrets
+from pathlib import Path
+from urllib.parse import urlparse
+import dns.resolver
+from app.models import WebsiteImport, WebsiteSnapshot
+from app.services.snapshot import build_static_snapshot, _origin, _assert_public_dns
+
+def require_import_token(x_import_token: str | None):
+    if not settings.import_api_token:
+        raise HTTPException(503, "Website import is disabled until IMPORT_API_TOKEN is configured.")
+    if not x_import_token or not secrets.compare_digest(x_import_token, settings.import_api_token):
+        raise HTTPException(401, "Invalid import access token.")
+
+@app.post("/api/websites/import-request")
+def create_website_import(payload: dict, x_import_token: str | None = None, db: Session = Depends(get_db)):
+    require_import_token(x_import_token)
+    raw_url = str(payload.get("url", "")).strip()
+    try:
+        origin = _origin(raw_url)
+        _assert_public_dns(origin[1])
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    normalized = f"https://{origin[1]}"
+    token = secrets.token_urlsafe(24)
+    item = WebsiteImport(
+        id=str(uuid4()), workspace_id=settings.vv_workspace_id, submitted_url=raw_url,
+        normalized_origin=normalized, verification_token=token,
+        verification_method="dns_txt", status="pending_verification"
+    )
+    db.add(item); db.commit()
+    return {"id": item.id, "status": item.status, "dns_record": f"_vv-site-verification.{origin[1]}",
+            "dns_value": f"vv-site-verification={token}",
+            "message": "Plaats deze TXT-record in DNS en start daarna de verificatie."}
+
+@app.post("/api/websites/{website_id}/verify")
+def verify_website_import(website_id: str, background: BackgroundTasks,
+                          x_import_token: str | None = None, db: Session = Depends(get_db)):
+    require_import_token(x_import_token)
+    item = db.query(WebsiteImport).filter_by(id=website_id, workspace_id=settings.vv_workspace_id).first()
+    if not item:
+        raise HTTPException(404, "Website import niet gevonden.")
+    if item.status == "verified":
+        return {"id": item.id, "status": item.status, "message": "Domein is al geverifieerd."}
+    host = urlparse(item.normalized_origin).hostname
+    try:
+        answers = dns.resolver.resolve(f"_vv-site-verification.{host}", "TXT", lifetime=5)
+        expected = f"vv-site-verification={item.verification_token}"
+        values = [b"".join(record.strings).decode("utf-8", "ignore") for record in answers]
+        if expected not in values:
+            raise HTTPException(403, "DNS-verificatie is nog niet gevonden.")
+    except dns.resolver.NXDOMAIN:
+        raise HTTPException(403, "DNS-verificatie is nog niet gevonden.")
+    except dns.resolver.NoAnswer:
+        raise HTTPException(403, "Er is nog geen TXT-record gepubliceerd.")
+    except dns.exception.DNSException:
+        raise HTTPException(502, "DNS-verificatie kon tijdelijk niet worden gecontroleerd.")
+    item.status = "verified"; item.verified_at = datetime.now(timezone.utc); db.commit()
+    snapshot_id = str(uuid4())
+    previous = db.query(WebsiteSnapshot).filter_by(website_import_id=item.id).count()
+    snapshot = WebsiteSnapshot(id=snapshot_id, workspace_id=settings.vv_workspace_id,
+        website_import_id=item.id, version=previous + 1,
+        storage_key=f"{settings.vv_workspace_id}/{item.id}/{snapshot_id}",
+        status="queued", report={})
+    db.add(snapshot); db.commit()
+    background.add_task(build_snapshot_background, item.id, snapshot.id)
+    return {"id": item.id, "status": "verified", "snapshot_id": snapshot.id, "snapshot_status": "queued"}
+
+def build_snapshot_background(website_id: str, snapshot_id: str):
+    db = SessionLocal()
+    try:
+        item = db.query(WebsiteImport).filter_by(id=website_id).first()
+        snapshot = db.query(WebsiteSnapshot).filter_by(id=snapshot_id).first()
+        if not item or not snapshot: return
+        snapshot.status = "building"; db.commit()
+        destination = Path(settings.snapshot_storage_dir) / snapshot.storage_key
+        import asyncio
+        report = asyncio.run(build_static_snapshot(item.submitted_url, str(destination),
+            max_pages=settings.snapshot_max_pages, max_assets=settings.snapshot_max_assets,
+            max_bytes=settings.snapshot_max_bytes))
+        snapshot.report = report
+        snapshot.status = report.get("status", "completed")
+        snapshot.completed_at = datetime.now(timezone.utc)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        snapshot = db.query(WebsiteSnapshot).filter_by(id=snapshot_id).first()
+        if snapshot:
+            snapshot.status = "failed"; snapshot.report = {"error": str(exc)[:500]}
+            snapshot.completed_at = datetime.now(timezone.utc); db.commit()
+    finally:
+        db.close()
+
+@app.get("/api/websites/{website_id}")
+def get_website_import(website_id: str, x_import_token: str | None = None, db: Session = Depends(get_db)):
+    require_import_token(x_import_token)
+    item = db.query(WebsiteImport).filter_by(id=website_id, workspace_id=settings.vv_workspace_id).first()
+    if not item: raise HTTPException(404, "Website import niet gevonden.")
+    snapshots = db.query(WebsiteSnapshot).filter_by(website_import_id=item.id).order_by(WebsiteSnapshot.version.desc()).all()
+    return {"id": item.id, "url": item.submitted_url, "status": item.status,
+            "snapshots": [{"id": s.id, "version": s.version, "status": s.status, "report": s.report} for s in snapshots]}
