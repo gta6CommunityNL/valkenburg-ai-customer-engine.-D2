@@ -6,6 +6,7 @@ validated numeric IP. TLS/SNI validation remains at the HTTP client.
 """
 import asyncio
 import ipaddress
+import re
 import socket
 
 MAX_HEADER = 8192
@@ -22,11 +23,22 @@ def validate_host_port(authority: str) -> tuple[str, int]:
     if not host or host.startswith("[") or ":" in host:
         raise ValueError("IP literals are not permitted")
     try:
-        host.encode("idna")
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("IP literals are not permitted")
+    try:
+        ascii_host = host.encode("idna").decode("ascii")
     except UnicodeError as exc:
         raise ValueError("invalid hostname") from exc
-    if len(host) > 253 or any(not part or len(part) > 63 for part in host.split(".")):
+    labels = ascii_host.split(".")
+    if len(ascii_host) > 253 or len(labels) < 2 or any(
+        not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+        for label in labels
+    ):
         raise ValueError("invalid hostname")
+    host = ascii_host
     if host in {"localhost"} or host.endswith((".localhost", ".local", ".internal", ".test", ".invalid")):
         raise ValueError("local hostname is not permitted")
     return host, 443
