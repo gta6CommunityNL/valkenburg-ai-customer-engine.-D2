@@ -45,7 +45,7 @@ def upload_snapshot_directory(directory: str | Path, storage_key: str) -> int:
         raise StorageError("Snapshot output directory does not exist.")
     headers = _storage_headers()
     uploaded = 0
-    with httpx.Client(timeout=httpx.Timeout(30.0, connect=10.0), follow_redirects=False) as client:
+    with httpx.Client(timeout=httpx.Timeout(30.0, connect=10.0), follow_redirects=False, proxy=settings.snapshot_egress_proxy_url, trust_env=False) as client:
         for path in sorted(root.rglob("*")):
             if not path.is_file():
                 continue
@@ -81,7 +81,7 @@ def download_snapshot_object(storage_key: str, relative_path: str, *, max_bytes:
     key = storage_key.rstrip("/") + "/" + relative_path
     headers = _storage_headers()
     try:
-        with httpx.Client(timeout=httpx.Timeout(15.0, connect=5.0), follow_redirects=False) as client:
+        with httpx.Client(timeout=httpx.Timeout(15.0, connect=5.0), follow_redirects=False, proxy=settings.snapshot_egress_proxy_url, trust_env=False) as client:
             with client.stream("GET", _object_url(key), headers=headers) as response:
                 if response.status_code == 404:
                     raise FileNotFoundError("Snapshot object not found.")
