@@ -1,0 +1,7 @@
+FROM python:3.12-alpine
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY proxy.py /app/proxy.py
+USER 65532:65532
+EXPOSE 3128
+CMD ["python", "/app/proxy.py"]
