@@ -1,4 +1,4 @@
-from uuid import uuid4
+from uuid import uuid4, UUID
 from datetime import datetime, timezone
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks, Response
 from sqlalchemy.orm import Session
@@ -205,8 +205,12 @@ def serve_snapshot_file(
     parts = file_path.split("/")
     if any(part in {"", ".", ".."} for part in parts) or len(parts) > 20:
         raise HTTPException(404, "Snapshotbestand niet gevonden.")
+    try:
+        snapshot_uuid = str(UUID(snapshot_id))
+    except ValueError:
+        raise HTTPException(404, "Snapshot niet gevonden.")
     snapshot = db.query(WebsiteSnapshot).filter_by(
-        id=snapshot_id, workspace_id=member.workspace_id
+        id=snapshot_uuid, workspace_id=member.workspace_id
     ).first()
     if not snapshot or snapshot.status not in {"captured", "partial"}:
         raise HTTPException(404, "Snapshot niet gevonden.")
@@ -214,6 +218,9 @@ def serve_snapshot_file(
         id=snapshot.website_import_id, workspace_id=member.workspace_id
     ).first()
     if not website or website.status != "verified":
+        raise HTTPException(404, "Snapshot niet gevonden.")
+    expected_prefix = f"{member.workspace_id}/{website.id}/{snapshot.id}"
+    if snapshot.storage_key != expected_prefix:
         raise HTTPException(404, "Snapshot niet gevonden.")
     try:
         body, content_type = download_snapshot_object(
