@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     crawl_timeout_ms: int = 20000
     max_personas_per_run: int = 5
     import_api_token: str | None = None
+    snapshot_egress_proxy_url: str = "http://egress-proxy:3128"
     snapshot_storage_dir: str = "./snapshots"
     snapshot_preview_base_url: str = "http://localhost:8081"
     snapshot_max_pages: int = 100
