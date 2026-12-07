@@ -26,3 +26,18 @@ jobs:
       - run: docker build -t vv-egress-proxy ./egress-proxy
       - run: docker run --rm vv-egress-proxy python -c "import ast; ast.parse(open('/app/proxy.py').read())"
       - run: docker compose config
+
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: dashboard/package.json
+      - run: npm install
+      - run: npm run build
