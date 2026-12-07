@@ -7,7 +7,6 @@ validated numeric IP. TLS/SNI validation remains at the HTTP client.
 import asyncio
 import ipaddress
 import socket
-from urllib.parse import urlsplit
 
 MAX_HEADER = 8192
 CONNECT_TIMEOUT = 10
