@@ -42,6 +42,9 @@ services:
     build: ./dashboard
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL:-}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+      NEXT_PUBLIC_STAGING_TARGET: https://wordpress-1665759-6824869.cloudwaysapps.com
     ports: ["3000:3000"]
     networks: [app_internal]
     depends_on: [api]
