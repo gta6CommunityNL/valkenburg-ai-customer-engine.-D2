@@ -110,7 +110,8 @@ async def build_static_snapshot(start_url: str, destination: str, *,
     }
     limits = httpx.Limits(max_connections=1, max_keepalive_connections=1)
     async with httpx.AsyncClient(timeout=timeout, limits=limits, headers=headers,
-                                 follow_redirects=False, verify=True) as client:
+                                 follow_redirects=False, verify=True,
+                                 proxy=settings.snapshot_egress_proxy_url, trust_env=False) as client:
         async def fetch(url: str, asset: bool = False, redirects: int = 0):
             nonlocal total_bytes
             if not _same_origin(url, origin) or _is_tracking(url):
