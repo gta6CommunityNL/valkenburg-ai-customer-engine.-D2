@@ -51,3 +51,41 @@ def bootstrap_local_database() -> None:
             """),
             {"workspace_id": workspace_id, "user_id": user_id},
         )
+        demo_personas = [
+            {
+                "id": "b6f73e5b-4b79-4d63-8f72-9b3b0d45a001",
+                "slug": "day-trip-visitor",
+                "name": "Dagbezoeker",
+                "language": "nl",
+                "profile": {"goals": ["snel activiteiten vinden", "route en openingstijden begrijpen"], "context": "Bezoekt Valkenburg voor één dag"},
+            },
+            {
+                "id": "b6f73e5b-4b79-4d63-8f72-9b3b0d45a002",
+                "slug": "weekend-couple",
+                "name": "Weekendbezoeker",
+                "language": "nl",
+                "profile": {"goals": ["overnachting vergelijken", "restaurants en bezienswaardigheden plannen"], "context": "Plant een weekend in Valkenburg"},
+            },
+            {
+                "id": "b6f73e5b-4b79-4d63-8f72-9b3b0d45a003",
+                "slug": "international-tourist",
+                "name": "Internationale toerist",
+                "language": "en",
+                "profile": {"goals": ["find attractions", "understand practical visitor information"], "context": "First visit to Valkenburg"},
+            },
+        ]
+        for persona in demo_personas:
+            connection.execute(
+                text("""
+                    INSERT INTO vv_engine.personas
+                        (id, workspace_id, slug, name, language, profile, active)
+                    VALUES
+                        (:id, :workspace_id, :slug, :name, :language, CAST(:profile AS json), true)
+                    ON CONFLICT (id) DO NOTHING
+                """),
+                {
+                    **persona,
+                    "workspace_id": workspace_id,
+                    "profile": __import__("json").dumps(persona["profile"]),
+                },
+            )
