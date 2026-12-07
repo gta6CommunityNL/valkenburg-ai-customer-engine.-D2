@@ -111,7 +111,7 @@ async def build_static_snapshot(start_url: str, destination: str, *,
     limits = httpx.Limits(max_connections=1, max_keepalive_connections=1)
     async with httpx.AsyncClient(timeout=timeout, limits=limits, headers=headers,
                                  follow_redirects=False, verify=True) as client:
-        async def fetch(url: str, asset: bool = False):
+        async def fetch(url: str, asset: bool = False, redirects: int = 0):
             nonlocal total_bytes
             if not _same_origin(url, origin) or _is_tracking(url):
                 return None
@@ -120,12 +120,19 @@ async def build_static_snapshot(start_url: str, destination: str, *,
                 response = await client.get(url)
                 if response.status_code in (301, 302, 303, 307, 308):
                     location = response.headers.get("location")
+                    if redirects >= 5:
+                        errors.append({"url": url, "reason": "maximaal aantal redirects bereikt"})
+                        return None
                     if location and _same_origin(urljoin(url, location), origin):
-                        return await fetch(urljoin(url, location), asset)
+                        return await fetch(urljoin(url, location), asset, redirects + 1)
                     errors.append({"url": url, "reason": "redirect buiten toegestane origin of redirect geweigerd"})
                     return None
                 if response.status_code >= 400:
                     errors.append({"url": url, "reason": f"HTTP {response.status_code}"})
+                    return None
+                declared_size = int(response.headers.get("content-length", "0") or "0")
+                if declared_size > 5_000_000 or total_bytes + declared_size > max_bytes:
+                    errors.append({"url": url, "reason": "byte-limiet bereikt"})
                     return None
                 body = response.content
                 if len(body) > 5_000_000 or total_bytes + len(body) > max_bytes:
