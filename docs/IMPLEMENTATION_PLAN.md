@@ -25,3 +25,12 @@ Do not deploy write actions against the live WordPress site. No publishing or ed
 - Crawler requests still appear in web-server/CDN access logs and consume some staging bandwidth. Do not describe this as zero traffic. They are explicitly labelled automated audit requests, not human visitors.
 - Do not use the crawler to generate visits, engagement, conversions, backlinks, or ranking signals. That would distort measurement and may violate platform policies.
 - Test GA4 DebugView/realtime and server logs on staging before any production analytics integration. Never activate a destructive GA4 exclusion filter just to hide crawler traffic; validate in testing first.
+
+
+## Step 1 — Website import and snapshot
+- Product reframed as an AI Website Optimization Platform; website import is the shared foundation for later SEO, customer-behaviour, conversion, performance and accessibility modules.
+- Added `docs/WEBSITE_IMPORT_SNAPSHOT_SPEC.md` and the first backend import API: create a domain-verification request, verify a DNS TXT challenge, then build a bounded static snapshot.
+- Added SQL migration `backend/migrations/001_website_import_snapshot.sql`; it must be applied to Supabase before import endpoints can work.
+- Set a strong server-only `IMPORT_API_TOKEN`. Do not expose it to browser JavaScript.
+- Current snapshot files are written to local disk. This is for controlled development only; customer production requires durable tenant-isolated object storage, authenticated user/workspace access, restricted network egress, and a separate-origin static preview with a restrictive Content-Security-Policy.
+- Current snapshot capture is static. It intentionally removes scripts, frames and forms; dynamic API-backed functions are reported as limitations rather than replayed.
