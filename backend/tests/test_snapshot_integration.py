@@ -38,6 +38,8 @@ def test_public_dns_rejects_private_addresses(monkeypatch):
 
 def test_snapshot_is_static_and_stays_same_origin(tmp_path, monkeypatch):
     _public_dns(monkeypatch)
+    # Isolate the HTTPX MockTransport from the production egress proxy.
+    monkeypatch.setattr(snapshot.settings, "snapshot_egress_proxy_url", None)
 
     async def no_wait(_seconds):
         return None
@@ -104,6 +106,8 @@ def test_snapshot_is_static_and_stays_same_origin(tmp_path, monkeypatch):
 
 def test_streaming_body_limit_is_enforced_without_content_length(tmp_path, monkeypatch):
     _public_dns(monkeypatch)
+    # Isolate the HTTPX MockTransport from the production egress proxy.
+    monkeypatch.setattr(snapshot.settings, "snapshot_egress_proxy_url", None)
 
     class OversizedStream(httpx.AsyncByteStream):
         async def __aiter__(self):
