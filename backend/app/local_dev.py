@@ -1,3 +1,4 @@
+import json
 from uuid import UUID
 
 from sqlalchemy import text
@@ -86,6 +87,6 @@ def bootstrap_local_database() -> None:
                 {
                     **persona,
                     "workspace_id": workspace_id,
-                    "profile": __import__("json").dumps(persona["profile"]),
+                    "profile": json.dumps(persona["profile"]),
                 },
             )
