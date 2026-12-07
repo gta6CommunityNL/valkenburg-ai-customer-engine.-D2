@@ -35,6 +35,8 @@ def get_workspace_member(
             headers={"apikey": settings.supabase_publishable_key, "Authorization": "Bearer " + token},
             timeout=settings.supabase_auth_timeout_seconds,
             follow_redirects=False,
+            proxy=settings.snapshot_egress_proxy_url,
+            trust_env=False,
         )
     except httpx.HTTPError:
         raise HTTPException(503, "Authentication service is temporarily unavailable.")
