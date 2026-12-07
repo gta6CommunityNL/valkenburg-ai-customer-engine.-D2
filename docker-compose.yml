@@ -6,6 +6,7 @@ services:
       POSTGRES_USER: vv_engine
       POSTGRES_PASSWORD: vv_engine_dev
     volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [app_internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U vv_engine -d vv_engine"]
       interval: 5s
@@ -18,6 +19,7 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp:size=1m,noexec,nosuid,nodev"]
+    networks: [app_internal, egress_external]
   api:
     build: ./backend
     env_file: .env
@@ -25,6 +27,7 @@ services:
       DATABASE_URL: postgresql+psycopg://vv_engine:vv_engine_dev@db:5432/vv_engine
       SNAPSHOT_EGRESS_PROXY_URL: http://egress-proxy:3128
     ports: ["8000:8000"]
+    networks: [app_internal]
     depends_on:
       db: {condition: service_healthy}
       egress-proxy: {condition: service_started}
@@ -41,10 +44,15 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
     ports: ["3000:3000"]
+    networks: [app_internal]
     depends_on: [api]
 volumes:
   pgdata:
   snapshots:
 networks:
+  app_internal:
+    internal: true
+  egress_external:
+    driver: bridge
   preview_internal:
     internal: true
