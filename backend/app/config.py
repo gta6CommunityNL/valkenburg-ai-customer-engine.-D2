@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     import_api_token: str | None = None
     supabase_url: str | None = None
     supabase_publishable_key: str | None = None
+    supabase_service_role_key: str | None = None
+    snapshot_storage_bucket: str = "vv-private-snapshots"
+    snapshot_preview_max_file_bytes: int = 5000000
     supabase_auth_timeout_seconds: float = 5.0
     snapshot_egress_proxy_url: str = "http://egress-proxy:3128"
     snapshot_storage_dir: str = "./snapshots"
