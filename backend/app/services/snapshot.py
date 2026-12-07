@@ -151,8 +151,14 @@ async def build_static_snapshot(start_url: str, destination: str, *,
                 errors.append({"url": url, "reason": "URL leverde geen HTML-pagina"})
                 continue
             soup = BeautifulSoup(response.text, "html.parser")
+            # Keep snapshots static: remove executable scripts, frames and refresh redirects.
+            for node in soup.find_all(["script", "iframe", "noscript"]):
+                node.decompose()
+            for node in soup.find_all("meta"):
+                if (node.get("http-equiv") or "").lower() == "refresh":
+                    node.decompose()
             # Remove known tracking and telemetry nodes before saving the static copy.
-            for node in soup.find_all(["script", "iframe", "img", "noscript"]):
+            for node in soup.find_all(["img"]):
                 src = node.get("src") or node.get("data-src") or ""
                 if src and _is_tracking(urljoin(url, src)):
                     node.decompose()
@@ -165,6 +171,9 @@ async def build_static_snapshot(start_url: str, destination: str, *,
                 target = urldefrag(urljoin(url, a.get("href", "")))[0]
                 if _same_origin(target, origin):
                     queue.append(target)
+                    a["href"] = "/" + str(Path("pages") / _local_name(target))
+                else:
+                    a["rel"] = "nofollow noopener noreferrer"
             for tag in soup.find_all(True):
                 for attr in ("src", "href", "poster"):
                     raw = tag.get(attr)
@@ -182,6 +191,9 @@ async def build_static_snapshot(start_url: str, destination: str, *,
                             tag[attr] = "/" + str(Path("assets") / asset_path)
                     elif _is_tracking(absolute):
                         tag.attrs.pop(attr, None)
+                    elif urlparse(absolute).scheme in ("http", "https") and urlparse(absolute).hostname != origin[1]:
+                        if tag.name in ("img", "script", "iframe", "source", "link"):
+                            tag.attrs.pop(attr, None)
             rel_path = _local_name(url)
             out = root / "pages" / rel_path
             out.parent.mkdir(parents=True, exist_ok=True)
