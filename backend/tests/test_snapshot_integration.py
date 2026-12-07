@@ -100,3 +100,41 @@ def test_snapshot_is_static_and_stays_same_origin(tmp_path, monkeypatch):
     assert "/s/workspace/import/snapshot/pages/about.html" in home
     assert "About page" in about
     assert (tmp_path / "snapshot" / "assets" / "style.css").exists()
+
+
+def test_streaming_body_limit_is_enforced_without_content_length(tmp_path, monkeypatch):
+    _public_dns(monkeypatch)
+
+    class OversizedStream(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"x" * 3_000_000
+            yield b"y" * 3_000_000
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html"},
+            stream=OversizedStream(),
+            request=request,
+        )
+
+    original_client = httpx.AsyncClient
+
+    def mocked_client(*args, **kwargs):
+        kwargs["transport"] = httpx.MockTransport(handler)
+        return original_client(*args, **kwargs)
+
+    monkeypatch.setattr(snapshot.httpx, "AsyncClient", mocked_client)
+
+    report = asyncio.run(
+        snapshot.build_static_snapshot(
+            "https://example.com/",
+            str(tmp_path / "oversized"),
+            max_pages=1,
+            max_assets=0,
+            max_bytes=10_000_000,
+            delay_seconds=1,
+        )
+    )
+    assert report["pages_captured"] == 0
+    assert any("byte-limiet bereikt tijdens stream" in item["reason"] for item in report["errors"])
