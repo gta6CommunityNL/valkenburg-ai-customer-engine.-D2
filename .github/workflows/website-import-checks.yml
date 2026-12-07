@@ -42,4 +42,4 @@ jobs:
           cache-dependency-path: dashboard/package.json
       - run: npm install
       - run: npm run build
-      - run: docker build -t vv-dashboard ./dashboard
+      - run: docker build -t vv-dashboard .
