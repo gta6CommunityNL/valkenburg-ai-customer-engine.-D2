@@ -11,14 +11,23 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+  egress-proxy:
+    build: ./egress-proxy
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=1m,noexec,nosuid,nodev"]
   api:
     build: ./backend
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg://vv_engine:vv_engine_dev@db:5432/vv_engine
+      SNAPSHOT_EGRESS_PROXY_URL: http://egress-proxy:3128
     ports: ["8000:8000"]
     depends_on:
       db: {condition: service_healthy}
+      egress-proxy: {condition: service_started}
     volumes: ["./backend:/app", "./reports:/app/reports", "snapshots:/app/snapshots"]
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
   preview:
