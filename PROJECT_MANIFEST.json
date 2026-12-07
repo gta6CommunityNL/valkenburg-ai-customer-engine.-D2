@@ -1,0 +1,11 @@
+{
+  "project": "Valkenburg Verhalen AI Customer Simulation Engine",
+  "version": "0.2.1",
+  "environment": "staging-first",
+  "production_policy": "read-only; no production write connector or publishing endpoint",
+  "components": ["FastAPI", "Playwright", "OpenAI API", "GA4 Data API", "Search Console API", "PostgreSQL", "Next.js"],
+  "analytics_configuration": {"ga4_property_name": "lifeoptimizer-588cd", "ga4_property_id": "488366589", "access": "read-only; credentials still required"},
+  "staging": {"base_url": "https://wordpress-1665759-6824869.cloudwaysapps.com", "host_allowlist": ["wordpress-1665759-6824869.cloudwaysapps.com"], "crawl_mode": "GET-only read-only", "http_basic_auth_supported": true},
+  "supabase": {"project_ref": "jtplhrofftrldouqnbfa", "region": "eu-west-1", "schema": "vv_engine", "tables": ["personas", "simulation_runs", "simulation_sessions", "simulation_findings", "analytics_snapshots", "change_proposals"], "seeded_personas": 5, "rls_enabled": true},
+  "deployment_status": "Supabase schema and personas provisioned; Python API/dashboard source prepared; hosting connection still required"
+}
