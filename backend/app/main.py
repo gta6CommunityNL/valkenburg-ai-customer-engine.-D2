@@ -10,6 +10,12 @@ from app.schemas import RunCreate, ApprovalDecision
 from app.services.runner import execute_run
 from app.services.analytics import ga4_status, gsc_status, fetch_ga4_summary, fetch_gsc_summary
 from app.auth import WorkspaceMember, get_workspace_member, require_roles
+from app.local_dev import bootstrap_local_database
+
+@app.on_event("startup")
+def initialize_local_prototype():
+    if settings.app_env == "local":
+        bootstrap_local_database()
 
 app = FastAPI(title="AI Website Optimization Platform — Import API", version="0.3.0")
 
