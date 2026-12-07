@@ -58,3 +58,6 @@ The local API creates its own `vv_engine` tables and a local-only `public.worksp
 - This is a local prototype, not a production deployment. Do not expose the local API or database publicly.
 
 See `docs/WEBSITE_IMPORT_SNAPSHOT_SPEC.md` and `docs/PRIVATE_SNAPSHOT_STORAGE.md` for the detailed import and storage boundaries.
+
+
+Local startup validation is exercised by the `Smoke-test local prototype stack` GitHub Actions step on pushes to `main`.
