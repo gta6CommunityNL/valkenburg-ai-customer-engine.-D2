@@ -139,6 +139,7 @@ async def build_static_snapshot(start_url: str, destination: str, *,
                     errors.append({"url": url, "reason": "byte-limiet bereikt"})
                     return None
                 total_bytes += len(body)
+                await asyncio.sleep(max(1.0, delay_seconds))
                 return response
             except Exception as exc:
                 errors.append({"url": url, "reason": str(exc)[:180]})
@@ -188,7 +189,7 @@ async def build_static_snapshot(start_url: str, destination: str, *,
                     if not raw:
                         continue
                     absolute = urljoin(url, raw)
-                    if _same_origin(absolute, origin) and len(seen_assets) < max_assets:
+                    if _same_origin(absolute, origin) and absolute not in seen_assets and len(seen_assets) < max_assets:
                         asset_response = await fetch(absolute, asset=True)
                         if asset_response is not None and "text/html" not in asset_response.headers.get("content-type", "").lower():
                             asset_path = _local_name(absolute, ".bin")
@@ -208,7 +209,6 @@ async def build_static_snapshot(start_url: str, destination: str, *,
             out.write_text(str(soup), encoding="utf-8")
             page_records.append({"source_url": url, "snapshot_path": str(Path("pages") / rel_path),
                                  "status": response.status_code, "title": soup.title.get_text(" ", strip=True) if soup.title else ""})
-            await asyncio.sleep(max(1.0, delay_seconds))
 
     report = {
         "source_url": start_url, "origin": f"https://{origin[1]}", "status": "partial" if errors else "captured",
