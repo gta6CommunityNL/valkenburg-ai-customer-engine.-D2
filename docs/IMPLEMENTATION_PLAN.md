@@ -14,3 +14,14 @@ This repository is the staging-first starter for the Valkenburg Verhalen AI Cust
 
 ## Production safety
 Do not deploy write actions against the live WordPress site. No publishing or editing workflow is authorized by this starter. Personas are synthetic hypotheses, not actual customer records.
+
+
+## Automated-audit traffic isolation (mandatory)
+- The crawler may only fetch the allowlisted HTTPS Cloudways staging hostname; it must never browse the production hostname.
+- The crawler identifies itself as `ValkenburgVerhalen-AuditBot/1.0`, sends DNT, and runs sequentially with a 1.5-second delay between pages.
+- Analytics, tag-manager, advertising-pixel and session-replay endpoints are blocked at the browser network layer. This is important because staging copies can contain the same GA4/GTM identifiers as production.
+- No simulated persona may submit forms, click booking/checkout flows, create accounts, send messages, or trigger conversion events.
+- GA4 and Search Console integrations are API-only read access; they read aggregate reports and do not send measurement events or automated Google Search queries.
+- Crawler requests still appear in web-server/CDN access logs and consume some staging bandwidth. Do not describe this as zero traffic. They are explicitly labelled automated audit requests, not human visitors.
+- Do not use the crawler to generate visits, engagement, conversions, backlinks, or ranking signals. That would distort measurement and may violate platform policies.
+- Test GA4 DebugView/realtime and server logs on staging before any production analytics integration. Never activate a destructive GA4 exclusion filter just to hide crawler traffic; validate in testing first.
