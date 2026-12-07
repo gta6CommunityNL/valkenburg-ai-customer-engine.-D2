@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     crawl_max_pages: int = 40
     crawl_timeout_ms: int = 20000
     max_personas_per_run: int = 5
+    import_api_token: str | None = None
     snapshot_storage_dir: str = "./snapshots"
     snapshot_max_pages: int = 100
     snapshot_max_assets: int = 500
