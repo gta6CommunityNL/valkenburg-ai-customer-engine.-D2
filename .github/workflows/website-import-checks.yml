@@ -34,7 +34,7 @@ jobs:
       - run: docker compose config
       - name: Smoke-test local prototype stack
         run: |
-          printf '\\nLOCAL_DEV_USER_ID=2556769d-7ec3-4214-b6b7-4e82d02e8533\\n' >> .env
+          printf '\nLOCAL_DEV_USER_ID=2556769d-7ec3-4214-b6b7-4e82d02e8533\n' >> .env
           docker compose up -d --build
           for attempt in $(seq 1 45); do
             if curl --fail --silent http://localhost:8000/health; then
