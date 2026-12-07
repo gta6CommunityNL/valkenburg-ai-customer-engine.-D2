@@ -15,7 +15,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r backend/requirements.txt
       - run: python -m compileall -q backend/app
-      - run: PYTHONPATH=backend pytest -q backend/tests
+      - run: PYTHONPATH=backend:. pytest -q backend/tests
   preview:
     runs-on: ubuntu-latest
     steps:
