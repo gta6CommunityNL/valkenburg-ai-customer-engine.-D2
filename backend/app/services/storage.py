@@ -57,7 +57,6 @@ def upload_snapshot_directory(directory: str | Path, storage_key: str) -> int:
             request_headers = {
                 **headers,
                 "Content-Type": content_type,
-                "Cache-Control": "no-store, max-age=0",
                 "x-upsert": "false",
             }
             try:
