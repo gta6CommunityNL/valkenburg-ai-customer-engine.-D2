@@ -34,3 +34,11 @@ Do not deploy write actions against the live WordPress site. No publishing or ed
 - Set a strong server-only `IMPORT_API_TOKEN`. Do not expose it to browser JavaScript.
 - Current snapshot files are written to local disk. This is for controlled development only; customer production requires durable tenant-isolated object storage, authenticated user/workspace access, restricted network egress, and a separate-origin static preview with a restrictive Content-Security-Policy.
 - Current snapshot capture is static. It intentionally removes scripts, frames and forms; dynamic API-backed functions are reported as limitations rather than replayed.
+
+
+## Isolated snapshot preview (development milestone)
+- Added a persistent named Docker volume `snapshots` shared by the API (read/write) and a separate Nginx preview container (read-only).
+- Preview container runs on local port 8081 and is attached to an internal-only Docker network; browser CSP blocks scripts, external connections, forms, frames and objects. External hyperlinks in snapshots are disabled.
+- Preview path is generated per workspace/import/snapshot version and returned in the website import status response.
+- The preview is development-only: opaque UUID paths are not a complete customer authorization layer. Before public hosting, add authenticated/signed short-lived preview access, a dedicated HTTPS hostname, durable tenant-isolated storage, retention controls, network egress enforcement and production-grade SSRF/DNS-rebinding protection.
+- GitHub Actions workflow added to compile Python, run backend tests, build/test the preview Nginx image and validate Docker Compose. CI status has not yet been confirmed.
