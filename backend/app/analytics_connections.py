@@ -261,7 +261,7 @@ def google_callback(
         )
         db.add(connection)
     db.commit()
-    return RedirectResponse(dashboard + "?analytics=google-connected", status_code=303)
+    return RedirectResponse(dashboard + "?analytics=google-connected&workspace=" + quote(oauth_state.workspace_id, safe=""), status_code=303)
 
 
 @router.put("/api/analytics/google/properties")
