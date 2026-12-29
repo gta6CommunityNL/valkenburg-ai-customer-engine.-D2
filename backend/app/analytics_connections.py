@@ -155,6 +155,8 @@ def start_google_connection(
     db: Session = Depends(get_db),
 ):
     client_id, _, redirect_uri = _require_google_oauth_config()
+    now = datetime.now(timezone.utc)
+    db.query(AnalyticsOAuthState).filter(AnalyticsOAuthState.expires_at <= now).delete(synchronize_session=False)
     raw_state = secrets.token_urlsafe(32)
     state_hash = hashlib.sha256(raw_state.encode("utf-8")).hexdigest()
     db.add(AnalyticsOAuthState(
@@ -185,7 +187,7 @@ def google_callback(
     db: Session = Depends(get_db),
 ):
     dashboard = settings.dashboard_public_url.rstrip("/")
-    if error or not code or not state or len(state) > 256:
+    if error or not code or len(code) > 8192 or not state or len(state) > 256:
         return RedirectResponse(dashboard + "?analytics=google-error", status_code=303)
     client_id, client_secret, redirect_uri = _require_google_oauth_config()
     state_hash = hashlib.sha256(state.encode("utf-8")).hexdigest()
@@ -285,11 +287,15 @@ def connect_clarity(
     db: Session = Depends(get_db),
 ):
     _fernet()
+    project_id = payload.project_id.strip()
+    api_token = payload.api_token.strip()
+    if not project_id or not api_token:
+        raise HTTPException(400, "A Clarity project ID and API token are required.")
     try:
         response = httpx.get(
             CLARITY_EXPORT_URL,
             params={"numOfDays": 1},
-            headers={"Authorization": "Bearer " + payload.api_token},
+            headers={"Authorization": "Bearer " + api_token},
             timeout=20,
             follow_redirects=False,
             trust_env=False,
@@ -312,8 +318,8 @@ def connect_clarity(
         workspace_id=member.workspace_id, provider="clarity"
     ).first()
     if connection:
-        connection.external_property_id = payload.project_id.strip()
-        connection.credential_ciphertext = _seal(payload.api_token)
+        connection.external_property_id = project_id
+        connection.credential_ciphertext = _seal(api_token)
         connection.connection_status = "connected"
         connection.connected_by = member.user_id
         connection.updated_at = datetime.now(timezone.utc)
@@ -322,14 +328,14 @@ def connect_clarity(
             id=secrets.token_hex(16),
             workspace_id=member.workspace_id,
             provider="clarity",
-            external_property_id=payload.project_id.strip(),
-            credential_ciphertext=_seal(payload.api_token),
+            external_property_id=project_id,
+            credential_ciphertext=_seal(api_token),
             connection_status="connected",
             connected_by=member.user_id,
         )
         db.add(connection)
     db.commit()
-    return {"status": "connected", "project_id": payload.project_id.strip()}
+    return {"status": "connected", "project_id": project_id}
 
 
 @router.delete("/api/analytics/connections/{provider}")
