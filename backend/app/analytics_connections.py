@@ -325,7 +325,7 @@ def connect_clarity(
         connection.updated_at = datetime.now(timezone.utc)
     else:
         connection = AnalyticsConnection(
-            id=secrets.token_hex(16),
+            id=str(uuid4()),
             workspace_id=member.workspace_id,
             provider="clarity",
             external_property_id=project_id,
