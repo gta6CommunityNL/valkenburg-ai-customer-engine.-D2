@@ -8,7 +8,7 @@ from app.models import Run, Approval, Persona, Finding
 from app.config import settings
 from app.schemas import RunCreate, ApprovalDecision
 from app.services.runner import execute_run
-from app.services.analytics import ga4_status, gsc_status, fetch_ga4_summary, fetch_gsc_summary
+from app.analytics_connections import router as analytics_router, connection_statuses
 from app.auth import WorkspaceMember, get_workspace_member, require_roles
 from app.local_dev import bootstrap_local_database
 
@@ -29,26 +29,16 @@ app.add_middleware(
     max_age=600,
 )
 
+app.include_router(analytics_router)
+
 @app.get("/health")
 def health():
     return {"status": "ok", "environment": settings.app_env, "production_write_access": False}
 
-def workspace_analytics_is_configured(member: WorkspaceMember) -> bool:
-    # Legacy environment credentials belong only to the explicitly configured
-    # primary workspace. Never reuse them for another tenant.
-    return member.workspace_id == settings.vv_workspace_id
-
-
-def workspace_analytics_status(member: WorkspaceMember, status_fn):
-    if not workspace_analytics_is_configured(member):
-        return {"source": status_fn()["source"], "status": "not_connected_for_workspace", "mode": "aggregate_read_only"}
-    return status_fn()
-
-
 @app.get("/api/status")
-def status(member: WorkspaceMember = Depends(get_workspace_member)):
-    return {"ga4": workspace_analytics_status(member, ga4_status),
-            "search_console": workspace_analytics_status(member, gsc_status),
+def status(member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
+    analytics = connection_statuses(member, db)
+    return {**analytics,
             "workspace_id": member.workspace_id,
             "production_mode": "read_only",
             "scan_target": "staging_only", "staging_url_configured": bool(settings.staging_base_url),
@@ -97,24 +87,6 @@ def get_run(run_id: str, member: WorkspaceMember = Depends(get_workspace_member)
             "findings": [{"title": f.title, "category": f.category, "severity": f.severity, "url": f.page_url,
                           "evidence": f.evidence, "recommendation": f.recommendation,
                           "confidence": float(f.confidence or 0)} for f in findings]}
-
-@app.get("/api/analytics/ga4")
-def ga4(member: WorkspaceMember = Depends(get_workspace_member)):
-    if not workspace_analytics_is_configured(member):
-        return {"status": "not_connected_for_workspace", "rows": []}
-    try:
-        return fetch_ga4_summary()
-    except Exception as exc:
-        raise HTTPException(502, f"GA4 read failed: {str(exc)[:200]}")
-
-@app.get("/api/analytics/search-console")
-def search_console(member: WorkspaceMember = Depends(get_workspace_member)):
-    if not workspace_analytics_is_configured(member):
-        return {"status": "not_connected_for_workspace", "rows": []}
-    try:
-        return fetch_gsc_summary()
-    except Exception as exc:
-        raise HTTPException(502, f"Search Console read failed: {str(exc)[:200]}")
 
 @app.get("/api/approvals")
 def approvals(member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
