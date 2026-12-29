@@ -8,7 +8,7 @@ This branch adds a first implementation of separate website analytics connection
 - The backend checks that membership before each workspace-scoped action.
 - Only a workspace owner can start or remove provider connections, or change property IDs. Other members of that same workspace can read its reports.
 - Google OAuth requests only `analytics.readonly` and `webmasters.readonly`. Its refresh token is encrypted with a server-only Fernet key. The browser never receives the refresh token.
-- A workspace owner can connect a Clarity project using that project's Data Export token. The API checks the token, encrypts it on the server and never returns it. The app fetches only aggregated Clarity data for the last 24 hours on a manual dashboard request, at most once every three hours per workspace. Connecting the token performs one validation request.
+- A workspace owner can connect a Clarity project using that project's Data Export token. The API checks the token, encrypts it on the server and never returns it. The app fetches only aggregated Clarity data for the last 24 hours on a manual dashboard request, at most once every three hours per workspace. Connecting the token performs one validation request. The entered project ID is a label; the Clarity export response does not let the app independently verify that label against the project-scoped token.
 - GA4 and Search Console reports query the property IDs configured on that workspace's Google connection. Search Console returns page-level results, not raw query terms.
 - The older global service-account settings are no longer used by these report routes.
 
@@ -27,6 +27,7 @@ Clarity allows at most 10 export requests per project per day and only the most 
 
 - Add automated two-workspace tests for owner, member and non-member access, including workspace-header swapping and attempted cross-tenant property IDs.
 - Verify the Google consent screen, callback URL, token refresh, reconnect, revocation and each provider's read permissions in an isolated test project.
+- Ensure reverse-proxy and application access logs do not retain Google OAuth callback query parameters (authorization code and state) before deployment.
 - Add rate control and a cached daily metrics table before enabling Clarity for multiple users.
 - Add invitation/workspace provisioning and human-readable workspace names.
 - Review database privileges and existing writers, then get approval before applying the migration or deploying.
