@@ -12,3 +12,4 @@ google-analytics-data==0.18.17
 google-api-python-client==2.157.0
 google-auth==2.37.0
 dnspython==2.7.0
+cryptography>=42.0.0
