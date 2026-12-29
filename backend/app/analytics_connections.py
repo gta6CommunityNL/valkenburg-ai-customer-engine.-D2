@@ -3,18 +3,16 @@ from __future__ import annotations
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 from uuid import uuid4
 
 import httpx
+import requests
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2.credentials import Credentials
-from google.analytics.data_v1beta import BetaAnalyticsDataClient
-from google.analytics.data_v1beta.types import DateRange, Dimension, Metric, RunReportRequest
-from googleapiclient.discovery import build
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -95,7 +93,14 @@ def _google_credentials(connection: AnalyticsConnection) -> Credentials:
         scopes=connection.granted_scopes or list(GOOGLE_SCOPES),
     )
     try:
-        creds.refresh(GoogleAuthRequest())
+        session = requests.Session()
+        session.trust_env = False
+        if settings.snapshot_egress_proxy_url:
+            session.proxies = {
+                "http": settings.snapshot_egress_proxy_url,
+                "https": settings.snapshot_egress_proxy_url,
+            }
+        creds.refresh(GoogleAuthRequest(session=session))
     except Exception:
         raise HTTPException(502, "Google authorization expired or could not be refreshed. Reconnect Google for this workspace.")
     return creds
@@ -216,6 +221,7 @@ def google_callback(
                 "grant_type": "authorization_code",
             },
             timeout=15,
+            proxy=settings.snapshot_egress_proxy_url or None,
             follow_redirects=False,
             trust_env=False,
         )
@@ -297,6 +303,7 @@ def connect_clarity(
             params={"numOfDays": 1},
             headers={"Authorization": "Bearer " + api_token},
             timeout=20,
+            proxy=settings.snapshot_egress_proxy_url or None,
             follow_redirects=False,
             trust_env=False,
         )
@@ -362,34 +369,44 @@ def ga4(
     if not connection.ga4_property_id:
         return {"status": "not_configured", "rows": []}
     creds = _google_credentials(connection)
-    try:
-        client = BetaAnalyticsDataClient(credentials=creds)
-        request = RunReportRequest(
-            property=f"properties/{connection.ga4_property_id}",
-            date_ranges=[DateRange(start_date="28daysAgo", end_date="yesterday")],
-            dimensions=[Dimension(name="pagePath")],
-            metrics=[Metric(name="sessions"), Metric(name="engagedSessions"), Metric(name="keyEvents")],
-            limit=250,
-        )
-        response = client.run_report(request)
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(502, "GA4 read failed for this workspace.")
-    return {
-        "status": "ok",
-        "workspace_id": member.workspace_id,
-        "property_id": connection.ga4_property_id,
-        "rows": [
-            {
-                "page_path": row.dimension_values[0].value,
-                "sessions": row.metric_values[0].value,
-                "engaged_sessions": row.metric_values[1].value,
-                "key_events": row.metric_values[2].value,
-            }
-            for row in response.rows
-        ],
+    endpoint = "https://analyticsdata.googleapis.com/v1beta/properties/" + connection.ga4_property_id + ":runReport"
+    body = {
+        "dateRanges": [{"startDate": "28daysAgo", "endDate": "yesterday"}],
+        "dimensions": [{"name": "pagePath"}],
+        "metrics": [{"name": "sessions"}, {"name": "engagedSessions"}, {"name": "keyEvents"}],
+        "limit": "250",
     }
+    try:
+        response = httpx.post(
+            endpoint,
+            json=body,
+            headers={"Authorization": "Bearer " + creds.token},
+            timeout=20,
+            proxy=settings.snapshot_egress_proxy_url or None,
+            follow_redirects=False,
+            trust_env=False,
+        )
+    except httpx.HTTPError:
+        raise HTTPException(502, "GA4 read failed for this workspace.")
+    if response.status_code in (401, 403):
+        raise HTTPException(403, "Google denied GA4 access to this workspace property.")
+    if response.status_code != 200:
+        raise HTTPException(502, "GA4 read failed for this workspace.")
+    try:
+        result = response.json()
+        rows = [
+            {
+                "page_path": (row.get("dimensionValues") or [{}])[0].get("value", ""),
+                "sessions": (row.get("metricValues") or [{}, {}, {}])[0].get("value", "0"),
+                "engaged_sessions": (row.get("metricValues") or [{}, {}, {}])[1].get("value", "0"),
+                "key_events": (row.get("metricValues") or [{}, {}, {}])[2].get("value", "0"),
+            }
+            for row in result.get("rows", [])
+        ]
+    except (ValueError, TypeError, IndexError):
+        raise HTTPException(502, "GA4 returned an invalid response.")
+    return {"status": "ok", "workspace_id": member.workspace_id,
+            "property_id": connection.ga4_property_id, "rows": rows}
 
 
 @router.get("/api/analytics/search-console")
@@ -405,22 +422,30 @@ def search_console(
     from datetime import timedelta
     end_date = (date.today() - timedelta(days=1)).isoformat()
     start_date = (date.today() - timedelta(days=28)).isoformat()
+    endpoint = "https://searchconsole.googleapis.com/webmasters/v3/sites/" + quote(connection.gsc_site_url, safe="") + "/searchAnalytics/query"
     try:
-        svc = build("searchconsole", "v1", credentials=creds, cache_discovery=False)
-        result = svc.searchanalytics().query(
-            siteUrl=connection.gsc_site_url,
-            body={"startDate": start_date, "endDate": end_date, "dimensions": ["page"], "rowLimit": 250},
-        ).execute()
-    except HTTPException:
-        raise
-    except Exception:
+        response = httpx.post(
+            endpoint,
+            json={"startDate": start_date, "endDate": end_date, "dimensions": ["page"], "rowLimit": 250},
+            headers={"Authorization": "Bearer " + creds.token},
+            timeout=20,
+            proxy=settings.snapshot_egress_proxy_url or None,
+            follow_redirects=False,
+            trust_env=False,
+        )
+    except httpx.HTTPError:
         raise HTTPException(502, "Search Console read failed for this workspace.")
-    return {
-        "status": "ok",
-        "workspace_id": member.workspace_id,
-        "site": connection.gsc_site_url,
-        "rows": result.get("rows", []),
-    }
+    if response.status_code in (401, 403):
+        raise HTTPException(403, "Google denied Search Console access to this workspace property.")
+    if response.status_code != 200:
+        raise HTTPException(502, "Search Console read failed for this workspace.")
+    try:
+        result = response.json()
+        rows = result.get("rows", [])
+    except (ValueError, TypeError):
+        raise HTTPException(502, "Search Console returned an invalid response.")
+    return {"status": "ok", "workspace_id": member.workspace_id,
+            "site": connection.gsc_site_url, "rows": rows}
 
 
 @router.get("/api/analytics/clarity")
