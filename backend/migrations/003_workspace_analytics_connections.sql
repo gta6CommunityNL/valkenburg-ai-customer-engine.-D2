@@ -18,8 +18,7 @@ create table if not exists vv_engine.workspace_analytics_connections (
   connected_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (workspace_id, provider),
-  check (provider <> 'clarity' or external_property_id is not null),
-  check (provider <> 'google' or ga4_property_id is not null or gsc_site_url is not null)
+  check (provider <> 'clarity' or external_property_id is not null)
 );
 
 create index if not exists workspace_analytics_connections_workspace_idx
