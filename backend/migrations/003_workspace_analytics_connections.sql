@@ -2,6 +2,7 @@
 -- Apply only after code review and isolated two-workspace tests.
 
 create schema if not exists vv_engine;
+grant usage on schema vv_engine to service_role;
 
 create table if not exists vv_engine.workspace_analytics_connections (
   id uuid primary key default gen_random_uuid(),
