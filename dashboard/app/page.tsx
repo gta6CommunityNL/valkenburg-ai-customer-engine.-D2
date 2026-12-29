@@ -36,12 +36,14 @@ export default function Home(){
  },[supabase]);
  useEffect(()=>{
   if(!session)return;
-  const callback=new URLSearchParams(window.location.search).get("analytics");
+  const search=new URLSearchParams(window.location.search);
+  const callback=search.get("analytics");
+  const callbackWorkspace=search.get("workspace");
   if(callback){setMessage(callback==="google-connected"?"Google is gekoppeld. Vul hieronder de property-ID's in.":"Google-koppeling afgerond met status: "+callback);window.history.replaceState({},document.title,window.location.pathname)}
   let alive=true;
   request<Workspace[]>("/api/workspaces",session.access_token).then(rows=>{
    if(!alive)return;setWorkspaces(rows);
-   setWorkspaceId(current=>rows.some(row=>row.id===current)?current:(rows[0]?.id||""));
+   setWorkspaceId(current=>rows.some(row=>row.id===current)?current:(rows.find(row=>row.id===callbackWorkspace)?.id||rows[0]?.id||""));
    if(!rows.length)setError("Dit account is nog geen lid van een workspace.");
   }).catch(e=>{if(alive)setError(e instanceof Error?e.message:"Workspaces konden niet worden geladen")});
   return()=>{alive=false};
