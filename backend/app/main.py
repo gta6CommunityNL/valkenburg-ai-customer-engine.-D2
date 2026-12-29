@@ -12,12 +12,12 @@ from app.analytics_connections import router as analytics_router, connection_sta
 from app.auth import WorkspaceMember, get_workspace_member, require_roles
 from app.local_dev import bootstrap_local_database
 
+app = FastAPI(title="AI Website Optimization Platform — Import API", version="0.3.0")
+
 @app.on_event("startup")
 def initialize_local_prototype():
     if settings.app_env == "local":
         bootstrap_local_database()
-
-app = FastAPI(title="AI Website Optimization Platform — Import API", version="0.3.0")
 
 cors_origins = [origin.strip() for origin in settings.cors_allowed_origins.split(",") if origin.strip()]
 app.add_middleware(
