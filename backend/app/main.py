@@ -33,9 +33,24 @@ app.add_middleware(
 def health():
     return {"status": "ok", "environment": settings.app_env, "production_write_access": False}
 
+def workspace_analytics_is_configured(member: WorkspaceMember) -> bool:
+    # Legacy environment credentials belong only to the explicitly configured
+    # primary workspace. Never reuse them for another tenant.
+    return member.workspace_id == settings.vv_workspace_id
+
+
+def workspace_analytics_status(member: WorkspaceMember, status_fn):
+    if not workspace_analytics_is_configured(member):
+        return {"source": status_fn()["source"], "status": "not_connected_for_workspace", "mode": "aggregate_read_only"}
+    return status_fn()
+
+
 @app.get("/api/status")
 def status(member: WorkspaceMember = Depends(get_workspace_member)):
-    return {"ga4": ga4_status(), "search_console": gsc_status(), "production_mode": "read_only",
+    return {"ga4": workspace_analytics_status(member, ga4_status),
+            "search_console": workspace_analytics_status(member, gsc_status),
+            "workspace_id": member.workspace_id,
+            "production_mode": "read_only",
             "scan_target": "staging_only", "staging_url_configured": bool(settings.staging_base_url),
             "website_import_enabled": bool(settings.supabase_url and settings.supabase_publishable_key and settings.supabase_service_role_key),
             "snapshot_storage": "private_supabase_storage" if settings.supabase_url and settings.supabase_service_role_key else "not_configured"}
@@ -85,6 +100,8 @@ def get_run(run_id: str, member: WorkspaceMember = Depends(get_workspace_member)
 
 @app.get("/api/analytics/ga4")
 def ga4(member: WorkspaceMember = Depends(get_workspace_member)):
+    if not workspace_analytics_is_configured(member):
+        return {"status": "not_connected_for_workspace", "rows": []}
     try:
         return fetch_ga4_summary()
     except Exception as exc:
@@ -92,6 +109,8 @@ def ga4(member: WorkspaceMember = Depends(get_workspace_member)):
 
 @app.get("/api/analytics/search-console")
 def search_console(member: WorkspaceMember = Depends(get_workspace_member)):
+    if not workspace_analytics_is_configured(member):
+        return {"status": "not_connected_for_workspace", "rows": []}
     try:
         return fetch_gsc_summary()
     except Exception as exc:
