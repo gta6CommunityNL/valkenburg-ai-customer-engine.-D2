@@ -17,11 +17,7 @@ class WorkspaceMember:
     role: str
 
 
-def get_workspace_member(
-    authorization: str | None = Header(default=None),
-    x_workspace_id: str | None = Header(default=None),
-    db: Session = Depends(get_db),
-) -> WorkspaceMember:
+def _validated_user_id(authorization: str | None) -> str:
     if not settings.supabase_url or not settings.supabase_publishable_key:
         raise HTTPException(503, "Authentication is not configured.")
     if not authorization or not authorization.startswith("Bearer "):
@@ -45,10 +41,28 @@ def get_workspace_member(
     if response.status_code != 200:
         raise HTTPException(503, "Could not validate access token.")
     try:
-        user_id = str(UUID(response.json()["id"]))
-        workspace_id = str(UUID(x_workspace_id or settings.vv_workspace_id))
+        return str(UUID(response.json()["id"]))
     except (ValueError, KeyError, TypeError):
-        raise HTTPException(401, "Invalid user or workspace identity.")
+        raise HTTPException(401, "Invalid user identity.")
+
+
+def get_authenticated_user_id(
+    authorization: str | None = Header(default=None),
+) -> str:
+    """Validate a Supabase session without assuming a workspace."""
+    return _validated_user_id(authorization)
+
+
+def get_workspace_member(
+    authorization: str | None = Header(default=None),
+    x_workspace_id: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> WorkspaceMember:
+    user_id = _validated_user_id(authorization)
+    try:
+        workspace_id = str(UUID(x_workspace_id or settings.vv_workspace_id))
+    except (ValueError, TypeError):
+        raise HTTPException(401, "Invalid workspace identity.")
     membership = db.execute(
         text("select member_role from public.workspace_members where user_id=:user_id and workspace_id=:workspace_id limit 1"),
         {"user_id": user_id, "workspace_id": workspace_id},
