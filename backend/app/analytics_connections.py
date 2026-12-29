@@ -105,24 +105,26 @@ def connection_statuses(member: WorkspaceMember, db: Session) -> dict:
     rows = db.query(AnalyticsConnection).filter_by(workspace_id=member.workspace_id).all()
     google = next((row for row in rows if row.provider == "google"), None)
     clarity = next((row for row in rows if row.provider == "clarity"), None)
+    google_active = google is not None and google.connection_status == "connected"
+    clarity_active = clarity is not None and clarity.connection_status == "connected"
     return {
         "ga4": {
             "source": "GA4",
-            "status": "connected" if google and google.ga4_property_id else "not_connected",
+            "status": "connected" if google_active and google.ga4_property_id else "not_connected",
             "mode": "aggregate_read_only",
-            "property_id": google.ga4_property_id if google else None,
+            "property_id": google.ga4_property_id if google_active else None,
         },
         "search_console": {
             "source": "Search Console",
-            "status": "connected" if google and google.gsc_site_url else "not_connected",
+            "status": "connected" if google_active and google.gsc_site_url else "not_connected",
             "mode": "read_only",
-            "site": google.gsc_site_url if google else None,
+            "site": google.gsc_site_url if google_active else None,
         },
         "clarity": {
             "source": "Microsoft Clarity",
-            "status": "connected" if clarity else "not_connected",
+            "status": "connected" if clarity_active else "not_connected",
             "mode": "aggregate_read_only",
-            "project_id": clarity.external_property_id if clarity else None,
+            "project_id": clarity.external_property_id if clarity_active else None,
         },
     }
 
@@ -225,13 +227,16 @@ def google_callback(
         refresh_token = token_data.get("refresh_token")
     except (ValueError, TypeError):
         return RedirectResponse(dashboard + "?analytics=google-exchange-error", status_code=303)
-    if not set(GOOGLE_SCOPES).issubset(granted) or not refresh_token:
-        return RedirectResponse(dashboard + "?analytics=google-scope-error", status_code=303)
     connection = db.query(AnalyticsConnection).filter_by(
         workspace_id=oauth_state.workspace_id, provider="google"
     ).first()
+    if not granted and connection:
+        granted = set(connection.granted_scopes or [])
+    if not set(GOOGLE_SCOPES).issubset(granted) or (not refresh_token and not connection):
+        return RedirectResponse(dashboard + "?analytics=google-scope-error", status_code=303)
+    stored_refresh_token = refresh_token or _open(connection.credential_ciphertext)
     if connection:
-        connection.credential_ciphertext = _seal(refresh_token)
+        connection.credential_ciphertext = _seal(stored_refresh_token)
         connection.granted_scopes = sorted(granted)
         connection.connection_status = "connected"
         connection.connected_by = oauth_state.user_id
@@ -241,7 +246,7 @@ def google_callback(
             id=str(uuid4()),
             workspace_id=oauth_state.workspace_id,
             provider="google",
-            credential_ciphertext=_seal(refresh_token),
+            credential_ciphertext=_seal(stored_refresh_token),
             granted_scopes=sorted(granted),
             connection_status="connected",
             connected_by=oauth_state.user_id,
