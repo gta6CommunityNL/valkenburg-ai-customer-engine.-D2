@@ -13,7 +13,7 @@ create table if not exists vv_engine.workspace_analytics_connections (
   credential_ciphertext text not null,
   connection_status text not null default 'connected'
     check (connection_status in ('connected', 'needs_reauth', 'paused')),
-  granted_scopes text[] not null default '{}',
+  granted_scopes jsonb not null default '[]'::jsonb,
   connected_by uuid not null,
   connected_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
