@@ -122,6 +122,7 @@ class AnalyticsConnection(Base):
     connected_by: Mapped[str] = mapped_column(Uuid(as_uuid=False), nullable=False)
     connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_export_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AnalyticsOAuthState(Base):
