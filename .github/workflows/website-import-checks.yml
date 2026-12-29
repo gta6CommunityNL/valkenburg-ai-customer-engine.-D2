@@ -37,7 +37,7 @@ jobs:
           sed -i 's/^LOCAL_DEV_USER_ID=.*/LOCAL_DEV_USER_ID=2556769d-7ec3-4214-b6b7-4e82d02e8533/' .env
           docker compose up -d --build
           for attempt in $(seq 1 45); do
-            if curl --fail --silent http://localhost:8000/health; then
+            if docker compose exec -T api python -c "from urllib.request import urlopen; response = urlopen('http://127.0.0.1:8000/health', timeout=2); assert response.status == 200" >/dev/null 2>&1; then
               break
             fi
             if [ "$attempt" -eq 45 ]; then
