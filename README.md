@@ -61,3 +61,8 @@ See `docs/WEBSITE_IMPORT_SNAPSHOT_SPEC.md` and `docs/PRIVATE_SNAPSHOT_STORAGE.md
 
 
 Local startup validation is exercised by the `Smoke-test local prototype stack` GitHub Actions step on pushes to `main`.
+
+
+## Workspace-scoped analytics (draft)
+
+The current branch adds workspace selection and separate owner-connected GA4, Search Console, and Clarity connections. See [docs/WORKSPACE_ANALYTICS_ISOLATION.md](docs/WORKSPACE_ANALYTICS_ISOLATION.md) for server configuration and remaining validation. Migration `003_workspace_analytics_connections.sql` is not applied; this branch is not deployed.
