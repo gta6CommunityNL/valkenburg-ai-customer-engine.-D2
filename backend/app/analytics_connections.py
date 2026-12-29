@@ -455,9 +455,18 @@ def clarity(
 ):
     connection = db.query(AnalyticsConnection).filter_by(
         workspace_id=member.workspace_id, provider="clarity", connection_status="connected"
-    ).first()
+    ).with_for_update().first()
     if not connection:
         return {"status": "not_configured", "rows": []}
+    now = datetime.now(timezone.utc)
+    last_export_at = connection.last_export_at
+    if last_export_at is not None:
+        if last_export_at.tzinfo is None:
+            last_export_at = last_export_at.replace(tzinfo=timezone.utc)
+        if now - last_export_at < timedelta(hours=3):
+            raise HTTPException(429, "Clarity exports are limited to one request every three hours for this workspace.")
+    connection.last_export_at = now
+    db.commit()
     token = _open(connection.credential_ciphertext)
     try:
         response = httpx.get(
@@ -466,6 +475,7 @@ def clarity(
             headers={"Authorization": "Bearer " + token},
             timeout=20,
             follow_redirects=False,
+            proxy=settings.snapshot_egress_proxy_url or None,
             trust_env=False,
         )
     except httpx.HTTPError:
