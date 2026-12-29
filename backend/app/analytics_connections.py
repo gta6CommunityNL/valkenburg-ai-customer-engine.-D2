@@ -4,6 +4,7 @@ import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
+from uuid import uuid4
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
@@ -237,7 +238,7 @@ def google_callback(
         connection.updated_at = datetime.now(timezone.utc)
     else:
         connection = AnalyticsConnection(
-            id=secrets.token_hex(16),
+            id=str(uuid4()),
             workspace_id=oauth_state.workspace_id,
             provider="google",
             credential_ciphertext=_seal(refresh_token),
