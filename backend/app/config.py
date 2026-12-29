@@ -17,6 +17,11 @@ class Settings(BaseSettings):
     staging_basic_auth_user: str | None = None
     staging_basic_auth_password: str | None = None
     google_application_credentials: str | None = None
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: str | None = None
+    google_oauth_redirect_uri: str | None = None
+    dashboard_public_url: str = "http://localhost:3000"
+    analytics_encryption_key: str | None = None
     ga4_property_id: str | None = None
     gsc_site_url: str | None = None
     crawl_max_pages: int = 40

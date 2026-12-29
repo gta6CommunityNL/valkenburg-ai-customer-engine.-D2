@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import String, Text, DateTime, JSON, Boolean, ForeignKey, Numeric, Uuid
+from sqlalchemy import String, Text, DateTime, JSON, Boolean, ForeignKey, Numeric, Uuid, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db import Base
 
@@ -103,3 +103,33 @@ class WebsiteSnapshot(Base):
     report: Mapped[dict] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+class AnalyticsConnection(Base):
+    __tablename__ = "workspace_analytics_connections"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "provider", name="uq_workspace_analytics_provider"),
+        {"schema": SCHEMA},
+    )
+    id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)
+    ga4_property_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    gsc_site_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    external_property_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    credential_ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    connection_status: Mapped[str] = mapped_column(String(30), nullable=False, default="connected")
+    granted_scopes: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    connected_by: Mapped[str] = mapped_column(Uuid(as_uuid=False), nullable=False)
+    connected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_export_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AnalyticsOAuthState(Base):
+    __tablename__ = "analytics_oauth_states"
+    __table_args__ = {"schema": SCHEMA}
+    state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(Uuid(as_uuid=False), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

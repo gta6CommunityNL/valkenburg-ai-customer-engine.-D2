@@ -8,34 +8,38 @@ from app.models import Run, Approval, Persona, Finding
 from app.config import settings
 from app.schemas import RunCreate, ApprovalDecision
 from app.services.runner import execute_run
-from app.services.analytics import ga4_status, gsc_status, fetch_ga4_summary, fetch_gsc_summary
+from app.analytics_connections import router as analytics_router, connection_statuses
 from app.auth import WorkspaceMember, get_workspace_member, require_roles
 from app.local_dev import bootstrap_local_database
+
+app = FastAPI(title="AI Website Optimization Platform — Import API", version="0.3.0")
 
 @app.on_event("startup")
 def initialize_local_prototype():
     if settings.app_env == "local":
         bootstrap_local_database()
 
-app = FastAPI(title="AI Website Optimization Platform — Import API", version="0.3.0")
-
 cors_origins = [origin.strip() for origin in settings.cors_allowed_origins.split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Workspace-ID"],
     max_age=600,
 )
+
+app.include_router(analytics_router)
 
 @app.get("/health")
 def health():
     return {"status": "ok", "environment": settings.app_env, "production_write_access": False}
 
 @app.get("/api/status")
-def status(member: WorkspaceMember = Depends(get_workspace_member)):
-    return {"ga4": ga4_status(), "search_console": gsc_status(), "production_mode": "read_only",
+def status(member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
+    analytics = connection_statuses(member, db)
+    return {**analytics, "production_mode": "read_only",
+            "workspace_id": member.workspace_id,
             "scan_target": "staging_only", "staging_url_configured": bool(settings.staging_base_url),
             "website_import_enabled": bool(settings.supabase_url and settings.supabase_publishable_key and settings.supabase_service_role_key),
             "snapshot_storage": "private_supabase_storage" if settings.supabase_url and settings.supabase_service_role_key else "not_configured"}
@@ -82,20 +86,6 @@ def get_run(run_id: str, member: WorkspaceMember = Depends(get_workspace_member)
             "findings": [{"title": f.title, "category": f.category, "severity": f.severity, "url": f.page_url,
                           "evidence": f.evidence, "recommendation": f.recommendation,
                           "confidence": float(f.confidence or 0)} for f in findings]}
-
-@app.get("/api/analytics/ga4")
-def ga4(member: WorkspaceMember = Depends(get_workspace_member)):
-    try:
-        return fetch_ga4_summary()
-    except Exception as exc:
-        raise HTTPException(502, f"GA4 read failed: {str(exc)[:200]}")
-
-@app.get("/api/analytics/search-console")
-def search_console(member: WorkspaceMember = Depends(get_workspace_member)):
-    try:
-        return fetch_gsc_summary()
-    except Exception as exc:
-        raise HTTPException(502, f"Search Console read failed: {str(exc)[:200]}")
 
 @app.get("/api/approvals")
 def approvals(member: WorkspaceMember = Depends(get_workspace_member), db: Session = Depends(get_db)):
