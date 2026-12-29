@@ -18,6 +18,7 @@ create table if not exists vv_engine.workspace_analytics_connections (
   connected_by uuid not null,
   connected_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  last_export_at timestamptz,
   unique (workspace_id, provider),
   check (provider <> 'clarity' or external_property_id is not null)
 );
